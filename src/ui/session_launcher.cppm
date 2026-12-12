@@ -111,7 +111,7 @@ void LaunchCommandTab(
         tasks,
         id,
         ht::TerminalShellOptions{
-            .executable = std::move(spec.executable),
+            .executable = mcpplibs::os::fs::from_utf8(spec.executable),
             .arguments = std::move(spec.arguments),
         },
         false);
@@ -140,7 +140,7 @@ export void OpenLocalShellTab(
     }
     const ps::TabId id = next.AppendTab(ps::SessionKind::LocalShell, std::move(title), true);
     if (auto* tab = next.Find(id)) {
-        tab->local_shell_path = shell->executable;
+        tab->local_shell_path = mcpplibs::os::fs::utf8(shell->executable);
     }
     tabs = std::move(next);
     LaunchCommandTab(tabs, tasks, id, *shell, true);

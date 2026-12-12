@@ -95,7 +95,7 @@ export ht::TerminalShellOptions BuildExplicitShellOptions(const std::string& she
         }
     }
     return ht::TerminalShellOptions{
-        .executable = shell_path,
+        .executable = mcpplibs::os::fs::from_utf8(shell_path),
         .arguments = std::move(args),
         .environment = BuildLocalShellEnv(),
     };
@@ -379,7 +379,7 @@ export void OpenAdditionalTerminalPane(
             tab_id,
             pane_id,
             ht::TerminalShellOptions{
-                .executable = std::move(spec.executable),
+                .executable = mcpplibs::os::fs::from_utf8(spec.executable),
                 .arguments = std::move(spec.arguments),
             },
             false);
