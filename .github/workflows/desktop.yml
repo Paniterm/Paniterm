@@ -88,11 +88,8 @@ jobs:
         run: mcpp build --profile "$BUILD_PROFILE"
 
       - name: Run unit tests
-        if: runner.os != 'macOS'
         run: mcpp test --profile "$BUILD_PROFILE"
 
-      # macOS 打包须紧接构建、先于单测：测试构建会改写 huxerui 生成配置（见 build.mcpp），
-      # 先测试会让打包重新编译整套 UI 依赖；Linux 则相反，打包后再测试会多重编一次
       - name: Package and verify portable archive
         env:
           DESKTOP_SLUG: ${{ matrix.slug }}
@@ -109,10 +106,6 @@ jobs:
       - name: Package and verify deb, rpm and AppImage
         if: runner.os == 'Linux'
         run: python3 .github/scripts/package_linux.py --profile "$BUILD_PROFILE"
-
-      - name: Run unit tests after packaging
-        if: runner.os == 'macOS'
-        run: mcpp test --profile "$BUILD_PROFILE"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: runner.os == 'Linux'
