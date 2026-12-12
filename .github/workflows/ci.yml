@@ -6,11 +6,15 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**.md'
+      - 'website/**'
+      - '.idea/**'
   pull_request:
     branches: [main]
     paths-ignore:
       - 'docs/**'
       - '**.md'
+      - 'website/**'
+      - '.idea/**'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +22,8 @@ permissions:
 
 concurrency:
   group: paniterm-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # 只取消同一 PR 的旧运行；main 的每次运行需跑完，缓存才会保存并供所有 PR 复用
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   workflows:
@@ -60,3 +65,7 @@ jobs:
     name: Build, test and package
     needs: workflows
     uses: ./.github/workflows/desktop.yml
+    with:
+      # 只换优化等级以缩短编译，打包与校验流程和发布一致；发布产物仍由 release.yml 用 release-size 构建
+      profile: ci
+      cache: true

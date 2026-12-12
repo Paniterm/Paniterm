@@ -2,6 +2,15 @@ name: Desktop build, test and package
 
 on:
   workflow_call:
+    inputs:
+      profile:
+        description: mcpp profile used to build, test and package
+        type: string
+        required: true
+      cache:
+        description: Restore and save ~/.xlings and ~/.mcpp between runs
+        type: boolean
+        required: true
 
 permissions:
   contents: read
@@ -24,6 +33,10 @@ jobs:
           - os: macos-15
             slug: macos-arm64
             toolchain: llvm@23.1.3
+    env:
+      # 普通 CI 的 macOS 仍用 release-size：opt = 0 的产物会让 hdiutil 生成 dmg 时稳定报 No space left on device，
+      # 且 opt = 0 在 macOS 只缩短约 1 分钟编译
+      BUILD_PROFILE: ${{ inputs.profile == 'ci' && startsWith(matrix.os, 'macos') && 'release-size' || inputs.profile }}
     defaults:
       run:
         shell: bash
@@ -58,7 +71,7 @@ jobs:
           version: '2026.12.6.1'
           xlings-version: '2026.12.5.1'
           toolchains: ${{ matrix.toolchain }}
-          cache: 'false'
+          cache: ${{ inputs.cache && 'true' || 'false' }}
 
       - name: Select toolchain
         env:
@@ -72,17 +85,17 @@ jobs:
           mcpp --version
 
       - name: Build application
-        run: mcpp build --profile release-size
+        run: mcpp build --profile "$BUILD_PROFILE"
 
       - name: Run unit tests
-        run: mcpp test --profile release-size
+        run: mcpp test --profile "$BUILD_PROFILE"
 
       - name: Package and verify portable archive
         env:
           DESKTOP_SLUG: ${{ matrix.slug }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/package_desktop.py "$DESKTOP_SLUG" --profile release-size
+          python3 .github/scripts/package_desktop.py "$DESKTOP_SLUG" --profile "$BUILD_PROFILE"
 
       - name: Install native Linux packaging tools
         if: runner.os == 'Linux'
@@ -92,7 +105,7 @@ jobs:
 
       - name: Package and verify deb, rpm and AppImage
         if: runner.os == 'Linux'
-        run: python3 .github/scripts/package_linux.py --profile release-size
+        run: python3 .github/scripts/package_linux.py --profile "$BUILD_PROFILE"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: runner.os == 'Linux'

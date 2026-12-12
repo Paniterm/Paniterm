@@ -49,6 +49,8 @@ sources = []
 icon = "assets/app.ico"
 
 [profile]
+# 普通 CI 专用：除 opt 外与 release-size 一致，仅用于缩短编译时间，产物不用于发布
+ci                  = { opt = 0, debug = false, ndebug = true, trim_paths = true }
 release-size        = { opt = "s", debug = false, ndebug = true, trim_paths = true }
 release-minsize     = { opt = "z", debug = false, ndebug = true, trim_paths = true }
 release-lto         = { opt = 2, debug = false, ndebug = true, trim_paths = true, lto = true }

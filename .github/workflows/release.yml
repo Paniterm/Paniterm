@@ -55,6 +55,10 @@ jobs:
     name: Build release packages
     needs: validate
     uses: ./.github/workflows/desktop.yml
+    with:
+      # 发布产物从零构建，不复用 CI 缓存
+      profile: release-size
+      cache: false
 
   publish:
     name: Publish verified packages
