@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Paniterm Run" type="McppRunConfiguration" factoryName="McppRunConfiguration">
+    <option name="args" value="" />
+    <option name="bin" value="paniterm" />
+    <option name="cases" value="" />
+    <option name="command" value="run" />
+    <option name="filter" value="" />
+    <option name="profile" value="" />
+    <option name="target" value="" />
+    <method v="2" />
+  </configuration>
+</component>
