@@ -5,6 +5,7 @@ import huxerui;
 import app.resources;
 import paniterm.ui.icons;
 import paniterm.ui.palette;
+import paniterm.ui.segmented_bar;
 
 using namespace huxerui;
 
@@ -222,126 +223,123 @@ export View ToolbarActionButton(
     return IconActionButton(glyph, label, std::move(on_click), IconButtonSize::Toolbar, active, enabled, false);
 }
 
-// 内嵌轨道分段选择器：底层 Canvas 驱动 200ms 缓出滑动胶囊高亮，切换平滑且规避 GTK4 矩阵回退
+// 内嵌轨道分段选择器：委托 VSync 阻尼弹簧胶囊轨道实现丝滑切换与稳定中文字重
 [[huxerui::composable]]
 export View GlyphSegmentedBar(
     std::vector<GlyphSegmentItem> items,
     std::size_t selected_index,
     std::function<void(std::size_t)> on_changed) {
+    std::vector<CapsuleSegmentItem> mapped;
+    mapped.reserve(items.size());
+    for (const auto& item : items) {
+        mapped.push_back(CapsuleSegmentItem{
+            .label = item.label,
+            .icon = item.icon,
+        });
+    }
+    return CapsuleSegmentedBar(
+        std::move(mapped),
+        selected_index,
+        std::move(on_changed),
+        CapsuleBarStyle{
+            .tone = CapsuleBarTone::Accent,
+            .expand = true,
+            .item_height = 28.0F,
+            .font_size = 12.5F,
+            .track_padding = 3.0F,
+            .item_gap = 3.0F,
+            .horizontal_padding = 8.0F,
+            .corner_radius = 6.0F,
+        });
+}
+
+// 下拉弹出列表内容：在组合期动态订阅当前主题与字体，确保弹出期间切换亮暗主题实时生效
+[[huxerui::composable]]
+View DropdownPopupContent(
+    PopupContext ctx,
+    std::vector<DropdownOption> options,
+    std::size_t safe_idx,
+    std::function<void(std::size_t)> on_changed,
+    float popup_min_width) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
     const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
     const bool dark = theme.brightness == ThemeBrightness::Dark;
-    const bool is_compact = UseViewportClass() == ViewportClass::Compact;
-    const std::size_t count = items.size();
-    const std::size_t clamped_idx = count == 0 ? 0U : std::min(selected_index, count - 1U);
-    const State<float> anim_pos = UseState(static_cast<float>(clamped_idx));
-    const TaskScope tasks = UseTaskScope();
 
-    Lifecycle([anim_pos, tasks, target = static_cast<float>(clamped_idx)] {
-        const float start = anim_pos.Get();
-        if (std::abs(target - start) < 0.001F) {
-            anim_pos = target;
-            return std::function<void()>([] {});
+    std::vector<View> rows;
+    rows.reserve(options.size());
+    for (std::size_t i = 0; i < options.size(); ++i) {
+        const bool is_sel = i == safe_idx;
+        const Color fg = is_sel ? colors.on_primary_container : colors.on_surface;
+        std::vector<View> row_items;
+        if (options[i].icon.has_value()) {
+            const Color ic = is_sel
+                ? colors.on_primary_container
+                : options[i].icon_color.value_or(colors.on_surface_variant);
+            row_items.push_back(GlyphIcon(*options[i].icon, 14.5F, ic));
         }
-        auto alive = std::make_shared<std::atomic<bool>>(true);
-        TaskHandle handle = tasks.Launch([alive, anim_pos, start, target]() -> Task<void> {
-            constexpr double duration_ms = 200.0;
-            const auto t0 = std::chrono::steady_clock::now();
-            while (alive->load(std::memory_order_acquire)) {
-                co_await Delay(std::chrono::milliseconds(16));
-                if (!alive->load(std::memory_order_acquire)) co_return;
-                const double elapsed = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - t0).count();
-                const float u = static_cast<float>(std::clamp(elapsed / duration_ms, 0.0, 1.0));
-                const float inv = 1.0F - u;
-                const float eased = 1.0F - inv * inv * inv;
-                anim_pos = start + (target - start) * eased;
-                if (u >= 1.0F) break;
-            }
-        });
-        return std::function<void()>([alive, handle]() mutable {
-            alive->store(false, std::memory_order_release);
-            handle.Cancel();
-        });
-    }, clamped_idx);
-
-    std::vector<View> cells;
-    cells.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        const bool selected = i == clamped_idx;
-        const Color fg = selected ? colors.on_primary_container : colors.on_surface_variant;
-        const std::string label_str = UseString(items[i].label);
-
-        std::vector<View> inner;
-        if (items[i].icon.has_value()) {
-            inner.push_back(GlyphIcon(*items[i].icon, 13.5F, fg));
+        row_items.push_back(
+            Text(options[i].label)
+                .Style({fonts.Ui(13.0F).WithWeight(is_sel ? FontWeight::Medium : FontWeight::Regular), fg})
+                .LineLimit(1)
+                .With(Grow(1.0F)));
+        if (is_sel) {
+            row_items.push_back(GlyphIcon(IconGlyph::Check, 13.5F, colors.primary));
         }
-        inner.push_back(
-            Text(std::move(items[i].label))
-                .Style({fonts.Ui(is_compact ? 11.5F : 12.5F)
-                            .WithWeight(selected ? FontWeight::SemiBold : FontWeight::Regular),
-                        fg})
-                .LineLimit(1));
-
-        cells.push_back(
-            Row(std::move(inner))
+        rows.push_back(
+            Row(std::move(row_items))
                 .With(
-                    Grow(1.0F),
-                    Frame{.min_height = 28.0F},
-                    Padding(is_compact ? EdgeInsets::Symmetric(4.0F, 4.0F) : EdgeInsets::Symmetric(8.0F, 4.0F)),
-                    Spacing(is_compact ? 4.0F : 6.0F),
-                    MainAlign(MainAxisAlignment::Center),
+                    Frame{.min_height = 34.0F},
+                    Padding(EdgeInsets::Symmetric(11.0F, 6.0F)),
+                    Spacing(8.0F),
                     CrossAlign(CrossAxisAlignment::Center),
-                    CornerRadius(6.0F),
-                    Background(Color::Transparent()),
+                    CornerRadius(8.0F),
+                    Background(is_sel ? colors.primary_container : Color::Transparent()),
                     Indication{
-                        .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.0F}},
+                        .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{8.0F}},
                         .hover = IndicationLayer{
-                            .fill = selected ? Color::Transparent() : WithColorAlpha(colors.on_surface, 0.06F),
+                            .fill = is_sel ? Color::Transparent() : WithColorAlpha(colors.primary, dark ? 0.16F : 0.10F),
+                            .border = is_sel
+                                ? std::optional<Border>{}
+                                : std::optional<Border>{Border{WithColorAlpha(colors.primary, dark ? 0.30F : 0.22F), 1.0F}},
+                            .corner_radii = CornerRadii{8.0F},
                             .placement = IndicationPlacement::BehindContent,
                             .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
                             .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
                         },
                         .press = IndicationLayer{
-                            .fill = WithColorAlpha(colors.on_surface, 0.12F),
+                            .fill = WithColorAlpha(colors.primary, dark ? 0.26F : 0.16F),
+                            .corner_radii = CornerRadii{8.0F},
                             .placement = IndicationPlacement::BehindContent,
                             .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
                             .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
                         },
                     },
-                    Focusable(true),
-                    Semantics{.role = SemanticRole::Button, .label = label_str, .selected = selected})
-                .OnClick([on_changed, i] {
-                    if (on_changed) on_changed(i);
+                    Semantics{.role = SemanticRole::Button, .label = options[i].label, .selected = is_sel})
+                .OnClick([ctx, on_changed, i] {
+                    (void)ctx.Dismiss();
+                    if (on_changed) {
+                        on_changed(i);
+                    }
                 })
-                .Key(static_cast<int>(i)));
+                .Key(options[i].key.empty() ? std::to_string(i) : options[i].key));
     }
-
-    const float pos_val = anim_pos.Get();
-    const Color pill_bg = colors.primary_container;
-    const Color pill_border = WithColorAlpha(colors.primary, dark ? 0.50F : 0.38F);
-
-    return Stack {
-        Canvas([pos_val, count, pill_bg, pill_border](PaintContext& ctx, Size size) {
-            if (count == 0 || size.width <= 0.0F || size.height <= 0.0F) return;
-            constexpr float gap = 3.0F;
-            const float slot_w =
-                (size.width - gap * static_cast<float>(count - 1U)) / static_cast<float>(count);
-            if (slot_w <= 1.0F) return;
-            const float pos = std::clamp(pos_val, 0.0F, static_cast<float>(count - 1U));
-            const Rect pill{pos * (slot_w + gap), 0.0F, slot_w, size.height};
-            ctx.DrawRect(pill, pill_bg, CornerRadii{6.0F});
-            ctx.DrawBorder(pill, pill_border, StrokeStyle{.width = 1.0F}, CornerRadii{6.0F});
-        }),
-        Row(std::move(cells)).With(Spacing(3.0F), CrossAlign(CrossAxisAlignment::Center)),
+    return Column {
+        ScrollPane(
+            Column(std::move(rows))
+                .With(Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
+            240.0F)
+            .With(Frame{.max_height = 280.0F}),
     }.With(
-        Align(HorizontalAlignment::Stretch, VerticalAlignment::Stretch),
-        Padding(EdgeInsets::All(3.0F)),
-        CornerRadius(theme.shapes.small + 1.0F),
-        Background(pal.input_bg),
-        Border{pal.border_default, 1.0F});
+        Frame{.min_width = popup_min_width, .max_width = 420.0F},
+        Padding(EdgeInsets::All(5.0F)),
+        CrossAlign(CrossAxisAlignment::Stretch),
+        CornerRadius(theme.shapes.medium),
+        Background(dark ? colors.surface_container_high : Color::White()),
+        Border{pal.border_default, 1.0F},
+        Shadow{Color::Rgb(0, 0, 0, dark ? 0.50F : 0.16F), {0.0F, 6.0F}, 22.0F, 0.0F},
+        ClipChildren());
 }
 
 // 自定义下拉选择器，以 Popup + Canvas 箭头替代 HuxerUI Select 内置矢量箭头，避免 GTK4 Cairo 粉色回退
@@ -356,7 +354,6 @@ export View DropdownSelect(
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
     const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
     const PopupHandle popup = UsePopup();
     const ViewHandle anchor = UseViewHandle();
 
@@ -400,82 +397,14 @@ export View DropdownSelect(
             },
             Focusable(true),
             Semantics{.role = SemanticRole::Button, .label = semantics_label})
-        .OnClick([popup, anchor, options = std::move(options), safe_idx, on_changed,
-                  colors, pal, dark, popup_min_width, radius = theme.shapes.medium, fonts]() {
-            if (options.empty()) return;
+        .OnClick([popup, anchor, options = std::move(options), safe_idx, on_changed, popup_min_width]() {
+            if (options.empty()) {
+                return;
+            }
             popup.Show(
                 anchor,
-                [options, safe_idx, on_changed, colors, pal, dark, popup_min_width, radius, fonts](
-                    PopupContext ctx) -> View {
-                    std::vector<View> rows;
-                    rows.reserve(options.size());
-                    for (std::size_t i = 0; i < options.size(); ++i) {
-                        const bool is_sel = i == safe_idx;
-                        const Color fg = is_sel ? colors.on_primary_container : colors.on_surface;
-                        std::vector<View> row_items;
-                        if (options[i].icon.has_value()) {
-                            const Color ic = is_sel
-                                ? colors.on_primary_container
-                                : options[i].icon_color.value_or(colors.on_surface_variant);
-                            row_items.push_back(GlyphIcon(*options[i].icon, 14.5F, ic));
-                        }
-                        row_items.push_back(
-                            Text(options[i].label)
-                                .Style({fonts.Ui(13.0F).WithWeight(is_sel ? FontWeight::Medium : FontWeight::Regular), fg})
-                                .LineLimit(1)
-                                .With(Grow(1.0F)));
-                        if (is_sel) {
-                            row_items.push_back(GlyphIcon(IconGlyph::Check, 13.5F, colors.primary));
-                        }
-                        rows.push_back(
-                            Row(std::move(row_items))
-                                .With(
-                                    Frame{.min_height = 34.0F},
-                                    Padding(EdgeInsets::Symmetric(11.0F, 6.0F)),
-                                    Spacing(8.0F),
-                                    CrossAlign(CrossAxisAlignment::Center),
-                                    CornerRadius(8.0F),
-                                    Background(is_sel ? colors.primary_container : Color::Transparent()),
-                                    Indication{
-                                        .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{8.0F}},
-                                        .hover = IndicationLayer{
-                                            .fill = is_sel ? Color::Transparent() : WithColorAlpha(colors.primary, dark ? 0.16F : 0.10F),
-                                            .border = is_sel ? std::optional<Border>{} : std::optional<Border>{Border{WithColorAlpha(colors.primary, dark ? 0.30F : 0.22F), 1.0F}},
-                                            .corner_radii = CornerRadii{8.0F},
-                                            .placement = IndicationPlacement::BehindContent,
-                                            .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                                            .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-                                        },
-                                        .press = IndicationLayer{
-                                            .fill = WithColorAlpha(colors.primary, dark ? 0.26F : 0.16F),
-                                            .corner_radii = CornerRadii{8.0F},
-                                            .placement = IndicationPlacement::BehindContent,
-                                            .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                                            .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-                                        },
-                                    },
-                                    Semantics{.role = SemanticRole::Button, .label = options[i].label, .selected = is_sel})
-                                .OnClick([ctx, on_changed, i] {
-                                    (void)ctx.Dismiss();
-                                    if (on_changed) on_changed(i);
-                                })
-                                .Key(options[i].key.empty() ? std::to_string(i) : options[i].key));
-                    }
-                    return Column {
-                        ScrollPane(
-                            Column(std::move(rows))
-                                .With(Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-                            240.0F)
-                            .With(Frame{.max_height = 280.0F}),
-                    }.With(
-                        Frame{.min_width = popup_min_width, .max_width = 420.0F},
-                        Padding(EdgeInsets::All(5.0F)),
-                        CrossAlign(CrossAxisAlignment::Stretch),
-                        CornerRadius(radius),
-                        Background(dark ? colors.surface_container_high : Color::White()),
-                        Border{pal.border_default, 1.0F},
-                        Shadow{Color::Rgb(0, 0, 0, dark ? 0.50F : 0.16F), {0.0F, 6.0F}, 22.0F, 0.0F},
-                        ClipChildren());
+                [options, safe_idx, on_changed, popup_min_width](PopupContext ctx) -> View {
+                    return DropdownPopupContent(ctx, options, safe_idx, on_changed, popup_min_width);
                 },
                 PopupOptions{
                     .placement = AnchorPlacement{AnchorSide::Below, AnchorAlignment::Start},
@@ -580,7 +509,8 @@ export View ActionButton(
     StringVariant label,
     std::function<void()> on_click,
     ActionTone tone = ActionTone::Secondary,
-    bool enabled = true) {
+    bool enabled = true,
+    std::optional<ViewHandle> focus_handle = std::nullopt) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
@@ -631,14 +561,16 @@ export View ActionButton(
         border_col = enabled ? pal.border_default : pal.border_subtle;
     }
 
-    return ProvideEnvironment(
-        style,
-        Button(std::move(label))
-            .OnClick(std::move(on_click))
-            .With(
-                Enabled(enabled),
-                CornerRadius(theme.shapes.small),
-                Border{border_col, border_col.alpha > 0.0F ? 1.0F : 0.0F}));
+    View btn = Button(std::move(label))
+        .OnClick(std::move(on_click))
+        .With(
+            Enabled(enabled),
+            CornerRadius(theme.shapes.small),
+            Border{border_col, border_col.alpha > 0.0F ? 1.0F : 0.0F});
+    if (focus_handle.has_value()) {
+        btn = std::move(btn).With(*focus_handle);
+    }
+    return ProvideEnvironment(style, std::move(btn));
 }
 
 [[huxerui::composable]]

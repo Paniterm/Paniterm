@@ -18,7 +18,8 @@ Color AlphaOf(Color c, float alpha) noexcept {
 // Paniterm 视觉系统：Obsidian Graphite（深色中性石墨）与 Daylight Slate（浅色纯净纸面）
 export ThemeSpec BuildPanitermThemeSpec(
     ThemeBrightness brightness,
-    const PanitermFonts& fonts = PanitermFonts::Default()) {
+    const PanitermFonts& fonts = PanitermFonts::Default(),
+    bool show_focus_ring = true) {
     if (brightness == ThemeBrightness::Dark) {
         ThemeSpec spec = FlatDarkThemeSpec();
         spec.colors.primary = Color::Rgb(76, 141, 255);
@@ -59,7 +60,9 @@ export ThemeSpec BuildPanitermThemeSpec(
         spec.shapes.small = 7.0F;
         spec.shapes.medium = 10.0F;
         spec.shapes.large = 12.0F;
-        spec.interactions.focus_ring = FocusRing{spec.colors.primary, 1.5F, 2.0F};
+        spec.interactions.focus_ring = show_focus_ring
+            ? FocusRing{spec.colors.primary, 1.5F, 2.0F}
+            : FocusRing{Color::Transparent(), 0.0F, 0.0F};
         spec.brightness = ThemeBrightness::Dark;
         return spec;
     }
@@ -103,15 +106,18 @@ export ThemeSpec BuildPanitermThemeSpec(
     spec.shapes.small = 7.0F;
     spec.shapes.medium = 10.0F;
     spec.shapes.large = 12.0F;
-    spec.interactions.focus_ring = FocusRing{spec.colors.primary, 1.5F, 2.0F};
+    spec.interactions.focus_ring = show_focus_ring
+        ? FocusRing{spec.colors.primary, 1.5F, 2.0F}
+        : FocusRing{Color::Transparent(), 0.0F, 0.0F};
     spec.brightness = ThemeBrightness::Light;
     return spec;
 }
 
 export ThemeDefinition BuildPanitermThemeDefinition(
     ThemeBrightness brightness,
-    const PanitermFonts& fonts = PanitermFonts::Default()) {
-    const ThemeSpec spec = BuildPanitermThemeSpec(brightness, fonts);
+    const PanitermFonts& fonts = PanitermFonts::Default(),
+    bool show_focus_ring = true) {
+    const ThemeSpec spec = BuildPanitermThemeSpec(brightness, fonts, show_focus_ring);
     const PanitermPalette pal = BuildPanitermPalette(brightness);
     const bool dark = brightness == ThemeBrightness::Dark;
     ThemeDefinition def = FlatThemeDefinition(spec);

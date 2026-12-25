@@ -5,57 +5,70 @@
 # file must not change depending on which command ran last.
 version = 2
 
+[target."x86_64-windows-msvc"]
+identity = "x86_64-windows-msvc"
+provider = "msvc"
+
 [package."Lib-DeviceIO"]
 version = "main"
 source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@74db1b6ca7bf09b25c4f1beb4adb01a3fa126773"
 hash    = "fnv1a:7f8fc0e0a6c7a572"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."huxerui.terminal"]
 version = "main"
 source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@cbf4c36288f20bdf699c7521f146c715a5f88e2b"
 hash    = "fnv1a:77d8eb2e4a5b1a08"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."chriskohlhoff.asio"]
 namespace = "chriskohlhoff"
 version = "1.38.2"
 source  = "index+chriskohlhoff@1.38.2"
 hash    = "fnv1a:1a75559a1744e33b"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.libssh2"]
 namespace = "compat"
 version = "1.11.1"
 source  = "index+compat@1.11.1"
 hash    = "fnv1a:245264bb5cc98410"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.mbedtls"]
 namespace = "compat"
 version = "3.6.8"
 source  = "index+compat@3.6.8"
 hash    = "fnv1a:bb701769e973dc1b"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.utf8proc"]
 namespace = "compat"
 version = "2.10.0"
 source  = "index+compat@2.10.0"
 hash    = "fnv1a:2a70a2bc726f8aed"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."huxerui.huxerui"]
 namespace = "huxerui"
 version = "0.5.5"
 source  = "index+huxerui@0.5.5"
 hash    = "fnv1a:4af22d52e53dea37"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."mcpp.plugins"]
 namespace = "mcpp"
 version = "0.26.1"
 source  = "index+mcpp@0.26.1"
 hash    = "fnv1a:a63cc83cc8de541e"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."openkal"]
 namespace = "mcpplibs"
 version = "0.26.4"
 source  = "index+mcpplibs@0.26.4"
 hash    = "fnv1a:5ff42307721513e5"
+targets = ["x86_64-windows-msvc"]
 
 [package."openkal-linux"]
 namespace = "mcpplibs"
@@ -63,17 +76,26 @@ version = "0.27.6"
 source  = "index+mcpplibs@0.27.6"
 hash    = "fnv1a:4694763324a90219"
 
+[package."openkal-windows"]
+namespace = "mcpplibs"
+version = "0.23.6"
+source  = "index+mcpplibs@0.23.6"
+hash    = "fnv1a:af8c3e2396afeac0"
+targets = ["x86_64-windows-msvc"]
+
 [package."mcpplibs.os"]
 namespace = "mcpplibs"
 version = "0.4.9"
 source  = "index+mcpplibs@0.4.9"
 hash    = "fnv1a:c06e41a4f73f0fdc"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."mcpplibs.os+b170c4899cb92"]
 namespace = "mcpplibs"
 version = "0.4.5"
 source  = "index+mcpplibs@0.4.5"
 hash    = "fnv1a:c06e45a4f73f16a8"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 programs = ["build:huxerui.huxerui@0.5.5", "build:paniterm@0.2.7"]
 
 [package."nlohmann.json"]
@@ -81,4 +103,5 @@ namespace = "nlohmann"
 version = "3.12.0"
 source  = "index+nlohmann@3.12.0"
 hash    = "fnv1a:65af05f998b1b9d7"
+targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 

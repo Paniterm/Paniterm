@@ -14,6 +14,7 @@ import paniterm.ui.home_views;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
+import paniterm.ui.segmented_bar;
 
 using namespace huxerui;
 namespace ps = paniterm::session;
@@ -492,40 +493,63 @@ export View HomeManager(
     const bool all_collapsed = !group_order.empty() &&
         std::ranges::all_of(group_order, [&](const std::string& g) { return ui.collapsed_groups.contains(g); });
 
+    std::vector<CapsuleSegmentItem> scope_items;
+    scope_items.push_back(CapsuleSegmentItem{
+        .label = app::strings::home_scope_hosts,
+        .icon = IconGlyph::Server,
+    });
+    scope_items.push_back(CapsuleSegmentItem{
+        .label = app::strings::home_scope_recent,
+        .icon = IconGlyph::Clock,
+        .badge_count = recent_hosts.size(),
+    });
+    if (!is_compact) {
+        scope_items.push_back(CapsuleSegmentItem{
+            .label = app::strings::home_scope_system_ssh,
+            .icon = IconGlyph::Shield,
+            .badge_count = system_ssh.hosts.size(),
+        });
+    }
+    std::size_t scope_idx = 0U;
+    if (ui.scope == HomeScope::Recent) {
+        scope_idx = 1U;
+    } else if (ui.scope == HomeScope::SystemSsh && !is_compact) {
+        scope_idx = 2U;
+    }
+
     View toolbar = Row {
         IconActionButton(
             IconGlyph::SidebarToggle,
             app::strings::home_toggle_form,
-            [left_panel_open] { left_panel_open = !left_panel_open.Get(); },
+            [left_panel_open] {
+                left_panel_open = !left_panel_open.Get();
+            },
             IconButtonSize::Toolbar,
             left_panel_open.Get()),
-        Row {
-            HomeScopePill(
-                IconGlyph::Server,
-                app::strings::home_scope_hosts,
-                ui.scope == HomeScope::Hosts,
-                [ui_state] { ui_state.Update([](HomeWorkspaceState& s) { s.scope = HomeScope::Hosts; }); }),
-            HomeScopePill(
-                IconGlyph::Clock,
-                app::strings::home_scope_recent,
-                ui.scope == HomeScope::Recent,
-                [ui_state] { ui_state.Update([](HomeWorkspaceState& s) { s.scope = HomeScope::Recent; }); },
-                recent_hosts.size()),
-            is_compact
-                ? View{}
-                : HomeScopePill(
-                      IconGlyph::Shield,
-                      app::strings::home_scope_system_ssh,
-                      ui.scope == HomeScope::SystemSsh,
-                      [ui_state] { ui_state.Update([](HomeWorkspaceState& s) { s.scope = HomeScope::SystemSsh; }); },
-                      system_ssh.hosts.size()),
-        }.With(
-            Padding(EdgeInsets::All(2.0F)),
-            Spacing(2.0F),
-            CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(8.0F),
-            Background(pal.input_bg),
-            Border{pal.border_subtle, 1.0F}),
+        CapsuleSegmentedBar(
+            std::move(scope_items),
+            scope_idx,
+            [ui_state](std::size_t idx) {
+                ui_state.Update([idx](HomeWorkspaceState& s) {
+                    if (idx == 0U) {
+                        s.scope = HomeScope::Hosts;
+                    } else if (idx == 1U) {
+                        s.scope = HomeScope::Recent;
+                    } else {
+                        s.scope = HomeScope::SystemSsh;
+                    }
+                });
+            },
+            CapsuleBarStyle{
+                .tone = CapsuleBarTone::Surface,
+                .expand = false,
+                .item_height = 28.0F,
+                .font_size = 12.5F,
+                .track_padding = 2.0F,
+                .item_gap = 2.0F,
+                .horizontal_padding = 10.0F,
+                .corner_radius = 6.0F,
+            }),
         Row {
             GlyphIcon(IconGlyph::Search, 14.0F, pal.text_muted),
             TextField(ui.search)
