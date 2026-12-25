@@ -37,11 +37,12 @@ std::string FormatTunnelRule(const pssh::SshTunnelRule& r) {
            " -> " + r.target_host + ":" + std::to_string(r.target_port);
 }
 
+// 端口转发应用内弹窗内容：顶部头部带刷新动作，底部新增表单固定两行输入框高度，切换本地 (-L) 与 SOCKS5 (-D) 时尺寸与控件坐标零跳变
 [[huxerui::composable]]
-View TunnelsBody(
+View TunnelsDialogContent(
+    DialogContext ctx,
     std::shared_ptr<pssh::SshTunnelManager> manager,
     std::vector<pssh::SshTunnelRule> initial_rules,
-    bool standalone_window,
     std::function<void()> on_changed = {}) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
@@ -57,8 +58,12 @@ View TunnelsBody(
 
     const TunnelDialogDraft& draft = draft_state;
     auto sync_active = [manager, active, on_changed] {
-        if (manager) active = manager->ListActiveTunnels();
-        if (on_changed) on_changed();
+        if (manager) {
+            active = manager->ListActiveTunnels();
+        }
+        if (on_changed) {
+            on_changed();
+        }
     };
 
     std::vector<pssh::SshTunnelRule> merged = rules.Get();
@@ -87,21 +92,26 @@ View TunnelsBody(
             ? ("  ·  " + UseString(StringVariant::Format(app::strings::tunnel_conns_fmt, act_it->active_connections)))
             : std::string{};
         const std::string err_str = (running && !act_it->last_error.empty()) ? act_it->last_error : std::string{};
+
+        std::vector<View> text_lines;
+        text_lines.push_back(
+            Text(FormatTunnelRule(rule) + status_str)
+                .Style({fonts.Mono(12.0F), colors.on_surface})
+                .LineLimit(1));
+        if (!err_str.empty()) {
+            text_lines.push_back(Text(err_str).Style({fonts.Ui(11.5F), colors.error}).LineLimit(2));
+        }
+
         row_views.push_back(Column {
             Row {
                 StatusDot(running ? pal.success : colors.on_surface_variant, 7.5F),
-                Column {
-                    Text(FormatTunnelRule(rule) + status_str)
-                        .Style({fonts.Mono(12.0F), colors.on_surface})
-                        .LineLimit(1),
-                    !err_str.empty()
-                        ? View(Text(err_str).Style({fonts.Ui(11.5F), colors.error}).LineLimit(2))
-                        : View{},
-                }.With(Grow(1.0F), Spacing(2.0F)),
+                Column(std::move(text_lines)).With(Grow(1.0F), Spacing(2.0F)),
                 ActionButton(
                     running ? app::strings::tunnel_stop : app::strings::tunnel_start,
                     [manager, tasks, toast, sync_active, rule, running] {
-                        if (!manager) return;
+                        if (!manager) {
+                            return;
+                        }
                         tasks.Launch([manager, toast, sync_active, rule, running]() mutable -> Task<void> {
                             if (running) {
                                 (void)co_await manager->StopTunnelAsync(rule.id);
@@ -126,7 +136,9 @@ View TunnelsBody(
                     app::strings::action_delete,
                     [manager, tasks, rules, sync_active, rule_id = rule.id, running] {
                         rules.Update([rule_id](std::vector<pssh::SshTunnelRule>& list) {
-                            std::erase_if(list, [&](const pssh::SshTunnelRule& item) { return item.id == rule_id; });
+                            std::erase_if(list, [&](const pssh::SshTunnelRule& item) {
+                                return item.id == rule_id;
+                            });
                         });
                         if (running && manager) {
                             tasks.Launch([manager, sync_active, rule_id]() -> Task<void> {
@@ -140,8 +152,11 @@ View TunnelsBody(
                     true,
                     true),
             }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
-        }.With(Padding(11.0F), CornerRadius(theme.shapes.medium), Background(colors.surface_container),
-               Border{pal.border_subtle, 1.0F})
+        }.With(
+            Padding(11.0F),
+            CornerRadius(theme.shapes.medium),
+            Background(colors.surface_container),
+            Border{pal.border_subtle, 1.0F})
          .Key(rule.id));
     }
     if (row_views.empty()) {
@@ -152,38 +167,26 @@ View TunnelsBody(
     }
 
     const bool is_local = draft.kind == pssh::TunnelKind::LocalForward;
-    return Column {
-        standalone_window
-            ? Row {
-                  Row {
-                      GlyphIcon(IconGlyph::Network, 15.0F, colors.primary),
-                  }.With(
-                      Frame{.width = 28.0F, .height = 28.0F},
-                      MainAlign(MainAxisAlignment::Center),
-                      CrossAlign(CrossAxisAlignment::Center),
-                      CornerRadius(7.0F),
-                      Background(colors.primary_container)),
-                  Text(app::strings::tunnels_title)
-                      .Style({fonts.Ui(16.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
-                      .With(Grow(1.0F)),
-                  IconActionButton(
-                      IconGlyph::Refresh,
-                      app::strings::discover_refresh,
-                      [sync_active] { sync_active(); },
-                      IconButtonSize::Toolbar),
-              }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Center))
-            : Row {
-                  Spacer().With(Grow(1.0F)),
-                  IconActionButton(
-                      IconGlyph::Refresh,
-                      app::strings::discover_refresh,
-                      [sync_active] { sync_active(); },
-                      IconButtonSize::Toolbar),
-              }.With(CrossAlign(CrossAxisAlignment::Center)),
+    View header = DialogHeader(
+        app::strings::tunnels_title,
+        [ctx] {
+            (void)ctx.Dismiss();
+        },
+        IconActionButton(
+            IconGlyph::Refresh,
+            app::strings::discover_refresh,
+            [sync_active] {
+                sync_active();
+            },
+            IconButtonSize::Toolbar),
+        IconGlyph::Network);
+
+    View body = Column {
         ScrollPane(
             Column(std::move(row_views)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            300.0F)
-            .With(Grow(1.0F)),
+            260.0F)
+            .With(Grow(1.0F))
+            .Key("tunnel_rules_scroll"),
         Divider(),
         GlyphSegmentedBar(
             std::vector<GlyphSegmentItem>{
@@ -211,35 +214,45 @@ View TunnelsBody(
                 .Placeholder(app::strings::tunnel_listen_host)
                 .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
-                    draft_state.Update([v](TunnelDialogDraft& d) { d.listen_host = v; });
+                    draft_state.Update([v](TunnelDialogDraft& d) {
+                        d.listen_host = v;
+                    });
                 })
                 .With(Grow(1.0F)),
             TextField(draft.listen_port)
                 .Placeholder(app::strings::tunnel_listen_port)
                 .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
-                    draft_state.Update([v](TunnelDialogDraft& d) { d.listen_port = v; });
+                    draft_state.Update([v](TunnelDialogDraft& d) {
+                        d.listen_port = v;
+                    });
                 })
                 .With(Frame{.width = 96.0F}),
         }.With(Spacing(8.0F)),
-        is_local
-            ? View(Row {
-                  TextField(draft.target_host)
-                      .Placeholder(app::strings::tunnel_target_host)
-                      .Variant(TextFieldVariant::Outlined)
-                      .OnChanged([draft_state](const TextEditingValue& v) {
-                          draft_state.Update([v](TunnelDialogDraft& d) { d.target_host = v; });
-                      })
-                      .With(Grow(1.0F)),
-                  TextField(draft.target_port)
-                      .Placeholder(app::strings::tunnel_target_port)
-                      .Variant(TextFieldVariant::Outlined)
-                      .OnChanged([draft_state](const TextEditingValue& v) {
-                          draft_state.Update([v](TunnelDialogDraft& d) { d.target_port = v; });
-                      })
-                      .With(Frame{.width = 96.0F}),
-              }.With(Spacing(8.0F)))
-            : View{},
+        // 固定保留远端目标地址行槽位，SOCKS5 模式下置灰禁用，确保切换模式时分段栏与输入框不发生任何位移
+        Row {
+            TextField(draft.target_host)
+                .Placeholder(app::strings::tunnel_target_host)
+                .Variant(TextFieldVariant::Outlined)
+                .OnChanged([draft_state](const TextEditingValue& v) {
+                    draft_state.Update([v](TunnelDialogDraft& d) {
+                        d.target_host = v;
+                    });
+                })
+                .With(Grow(1.0F)),
+            TextField(draft.target_port)
+                .Placeholder(app::strings::tunnel_target_port)
+                .Variant(TextFieldVariant::Outlined)
+                .OnChanged([draft_state](const TextEditingValue& v) {
+                    draft_state.Update([v](TunnelDialogDraft& d) {
+                        d.target_port = v;
+                    });
+                })
+                .With(Frame{.width = 96.0F}),
+        }.With(
+            Spacing(8.0F),
+            Enabled(is_local),
+            Opacity(is_local ? 1.0F : 0.36F)),
         Row {
             Spacer().With(Grow(1.0F)),
             ActionButton(
@@ -259,8 +272,12 @@ View TunnelsBody(
                         toast.Show(app::strings::tunnel_invalid);
                         return;
                     }
-                    rules.Update([next](std::vector<pssh::SshTunnelRule>& list) { list.push_back(next); });
-                    if (!manager) return;
+                    rules.Update([next](std::vector<pssh::SshTunnelRule>& list) {
+                        list.push_back(next);
+                    });
+                    if (!manager) {
+                        return;
+                    }
                     tasks.Launch([manager, toast, sync_active, next]() mutable -> Task<void> {
                         auto res = co_await manager->StartTunnelAsync(next);
                         if (!res.Succeeded()) {
@@ -277,9 +294,15 @@ View TunnelsBody(
         },
     }.With(
         Grow(1.0F),
-        standalone_window ? Padding(EdgeInsets::All(20.0F)) : Padding(EdgeInsets::All(0.0F)),
         Spacing(12.0F),
         CrossAlign(CrossAxisAlignment::Stretch));
+
+    return DialogScaffold(
+        std::move(header),
+        std::move(body),
+        {},
+        DialogSize::Form,
+        520.0F);
 }
 
 export void ShowTunnelsDialog(
@@ -291,47 +314,26 @@ export void ShowTunnelsDialog(
         [manager = std::move(manager),
          initial_rules = std::move(initial_rules),
          on_changed = std::move(on_changed)](DialogContext ctx) -> View {
-            return DialogScaffold(
-                DialogHeader(app::strings::tunnels_title, [ctx] { (void)ctx.Dismiss(); }, {}, IconGlyph::Network),
-                TunnelsBody(manager, initial_rules, false, on_changed),
-                {},
-                DialogSize::Form,
-                500.0F);
+            return TunnelsDialogContent(ctx, manager, initial_rules, on_changed);
         });
 }
 
+// 统一收敛为应用内模态弹窗，不再创建独立操作系统窗口
 export void OpenTunnelsWindow(
-    const ApplicationHandle& application,
+    const ApplicationHandle&,
     const DialogHandle& fallback_dialogs,
-    const std::shared_ptr<ToolWindowRegistry>& registry,
-    State<ps::AppSettings> settings_state,
-    ps::TabId tab_id,
-    std::string window_title,
-    std::string tab_title,
+    const std::shared_ptr<ToolWindowRegistry>&,
+    State<ps::AppSettings>,
+    ps::TabId,
+    std::string,
+    std::string,
     std::shared_ptr<pssh::SshTunnelManager> manager,
     std::vector<pssh::SshTunnelRule> initial_rules,
     std::function<void()> on_changed = {}) {
-    if (!manager) return;
-    if (!application.SupportsMultipleWindows() || !registry) {
-        ShowTunnelsDialog(fallback_dialogs, std::move(manager), std::move(initial_rules), std::move(on_changed));
+    if (!manager) {
         return;
     }
-    const std::string base = window_title.empty() ? std::string("Port Forwarding") : std::move(window_title);
-    const std::string title = base + (tab_title.empty() ? std::string{} : (" · " + tab_title));
-    registry->OpenOrFocus(
-        application,
-        "tunnels:" + std::to_string(tab_id),
-        settings_state,
-        WindowOptions{
-            .title = title,
-            .initial_size = {540.0F, 520.0F},
-            .minimum_size = Size{400.0F, 380.0F},
-        },
-        [manager = std::move(manager),
-         initial_rules = std::move(initial_rules),
-         on_changed = std::move(on_changed)](WindowHandle) -> View {
-            return TunnelsBody(manager, initial_rules, true, on_changed);
-        });
+    ShowTunnelsDialog(fallback_dialogs, std::move(manager), std::move(initial_rules), std::move(on_changed));
 }
 
 } // namespace paniterm::ui

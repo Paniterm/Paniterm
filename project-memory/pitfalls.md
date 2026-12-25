@@ -22,8 +22,9 @@
 - **原因**：`import nlohmann.json;` 下对 `obj.items()` 使用 `for (const auto& [k, v] : obj.items())` 会触发 `get` 重载查找失败。
 - **处理**：统一改用 `item.key()` 与 `item.value()`，并将 `nlohmann.json` 限制在实现单元内使用。
 
-## 6. `huxerui.terminal` 模块生成开关说明
-- **事实**：上游 `Lib-Terminal 0.1.0` 因头文件中的数字分隔符 `10'000` 触发 `strip_noncode()` 解析问题，已在包内设置 `cpp_modules_gen = false` 并手写 `modules/terminal.cppm` 导出全部 25 个公开实体。本仓库直接 `import huxerui.terminal;` 即可使用。
+## 6. `huxerui.terminal` 模块生成开关、粘贴确认补丁与局部主题边界
+- **事实**：上游 `Lib-Terminal 0.1.0` 因头文件中的数字分隔符 `10'000` 触发 `strip_noncode()` 解析问题，已在包内设置 `cpp_modules_gen = false` 并手写 `modules/terminal.cppm` 导出公开实体。本仓库直接 `import huxerui.terminal;` 即可使用。
+- **补丁与主题注意**：`huxerui.terminal` 为本仓库单边依赖，通过 [mcpp.toml](../mcpp.toml) 挂载 [lib-terminal.patch](../patches/lib-terminal.patch) 为 `TerminalOptions` 扩展 `confirm_paste` 回调（接收待粘贴文本与接收修改后文本的提交回调），使多行粘贴确认接入可编辑多行等宽输入框与双语资源。此外在 `TerminalCanvasView` 局部隐藏 `focus_ring` 时必须使用完整的 `Theme { BuildPanitermThemeDefinition(..., false), ... }`，不可使用裸 `ProvideEnvironment(ThemeSpec, ...)`，否则 HuxerUI `FindThemeStyleValue` 遇到裸 `ThemeSpec` 边界会停止向上查找并令子树内的 `DialogStyle` / `MenuStyle` 回退为浅色默认值。
 
 ## 7. `compat.libssh2`（`compat.mbedtls` 后端）密钥算法支持边界
 - **事实**：`compat.libssh2@1.11.1` 内置 `mbedtls` 加密后端编译期配置为 `LIBSSH2_RSA = 1`、`LIBSSH2_ECDSA = 1`、`LIBSSH2_ED25519 = 0`。

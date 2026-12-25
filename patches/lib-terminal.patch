@@ -1,0 +1,76 @@
+diff --git a/include/huxerui/terminal.h b/include/huxerui/terminal.h
+--- a/include/huxerui/terminal.h
++++ b/include/huxerui/terminal.h
+@@ -228,6 +228,8 @@
+   bool auto_focus = false;
+   /// Existing handle to bind to the focusable terminal when automatic focus also uses it.
+   std::optional<ViewHandle> handle;
++  /// Optional custom confirmation handler for multiline paste: receives (paste_text, accept_callback).
++  std::function<void(std::string, std::function<void(std::string)>)> confirm_paste;
+ };
+ 
+ /// Typed events emitted by the mounted terminal.
+diff --git a/src/view.cpp b/src/view.cpp
+--- a/src/view.cpp
++++ b/src/view.cpp
+@@ -79,6 +79,7 @@
+   std::optional<DialogHandle> dialog;
+   std::optional<EventEmitter> scope_events;
+   std::shared_ptr<ScopeBridge> bridge;
++  std::function<void(std::string, std::function<void(std::string)>)> confirm_paste;
+ };
+ 
+ class Surface::Extension final : public NodeExtension, public TextSelectionClient {
+@@ -701,15 +702,24 @@
+     if (!clipboard) return;
+     std::weak_ptr<Input> weak = input_;
+     const auto dialog = EffectiveDialog();
+-    const auto paste = [weak, dialog](std::string text) {
++    const auto confirm_paste = spec_.confirm_paste;
++    const auto paste = [weak, dialog, confirm_paste](std::string text) {
+       if (text.size() > 64 * 1024 || weak.expired()) return;
+       if (text.find_first_of("\r\n") == std::string::npos) {
+         if (auto input = weak.lock()) input->Paste(std::move(text));
+         return;
+       }
+-      if (!dialog) return;
+       const auto clusters = detail::Clusters(text);
+       if (!clusters) return;
++      if (confirm_paste) {
++        confirm_paste(std::move(text), [weak](std::string edited) {
++          if (!edited.empty()) {
++            if (auto target = weak.lock()) target->Paste(std::move(edited));
++          }
++        });
++        return;
++      }
++      if (!dialog) return;
+       const auto end = std::ranges::upper_bound(*clusters, std::size_t{4096}, {}, &detail::Cluster::end);
+       const auto preview = end == clusters->begin() ? std::string{} : text.substr(0, std::prev(end)->end);
+       dialog->Show("Paste multiple lines?", preview, "Paste", "Cancel", [weak, text = std::move(text)] {
+@@ -958,14 +968,14 @@
+   }
+   model->CheckThread();
+   if (options.auto_focus && !options.handle) {
+-    return Scope([model, style]() -> View {
++    return Scope([model, style, confirm_paste = std::move(options.confirm_paste)]() -> View {
+       const auto palette = ResolvePalette(UseTheme(), style);
+       const auto focus = UseViewHandle();
+       const auto scope_events = UseEvents();
+       return BindInput(Canvas([](PaintContext&, Size) {})
+           .With(Focusable{}, focus, Padding(10.0F),
+                 Surface{model, style.font, style.line_height_scale, palette, focus, true, UseTaskScope(), UseDialog(),
+-                        scope_events, {}}), model);
++                        scope_events, {}, confirm_paste}), model);
+     });
+   }
+ 
+@@ -983,7 +993,7 @@
+   })
+       .With(Focusable{}, Padding(10.0F),
+             Surface{model, style.font, style.line_height_scale, std::nullopt, options.handle, options.auto_focus,
+-                    model->tasks, std::nullopt, std::nullopt, bridge}), model);
++                    model->tasks, std::nullopt, std::nullopt, bridge, std::move(options.confirm_paste)}), model);
+   if (options.handle) view = std::move(view).With(*options.handle);
+   return view;
+ }

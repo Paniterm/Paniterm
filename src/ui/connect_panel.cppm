@@ -424,27 +424,71 @@ export ConnectRequest BuildConnectRequestFromSaved(
     return req;
 }
 
+// 主机密钥与 TLS 证书校验确认弹窗内容：统一使用 DialogScaffold 并实时跟随亮暗主题
+[[huxerui::composable]]
+View TrustConfirmDialogContent(
+    DialogContext ctx,
+    StringVariant title,
+    StringVariant message,
+    StringResource trust_label,
+    StringResource reject_label,
+    IconGlyph icon,
+    bool danger,
+    std::function<void(bool)> finish) {
+    const ThemeSpec& theme = UseTheme();
+    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
+    const ColorScheme& colors = theme.colors;
+
+    auto accept = [ctx, finish] {
+        (void)ctx.Dismiss();
+        finish(true);
+    };
+    auto reject = [ctx, finish] {
+        (void)ctx.Dismiss();
+        finish(false);
+    };
+
+    return DialogScaffold(
+        DialogHeader(std::move(title), reject, {}, icon),
+        Text(std::move(message))
+            .Style({fonts.Ui(13.0F), colors.on_surface_variant}),
+        DialogActionsBar({
+            ActionButton(reject_label, reject, ActionTone::Secondary),
+            ActionButton(trust_label, accept, danger ? ActionTone::Danger : ActionTone::Primary),
+        }),
+        DialogSize::Form);
+}
+
 Task<bool> ConfirmTrustDialogAsync(
     DialogHandle dialogs,
     StringVariant title,
     StringVariant message,
     StringResource trust_label,
-    StringResource reject_label) {
+    StringResource reject_label,
+    IconGlyph icon = IconGlyph::Shield,
+    bool danger = false) {
     co_return co_await AwaitCallback<bool>(
-        [dialogs, title = std::move(title), message = std::move(message), trust_label, reject_label](
+        [dialogs, title = std::move(title), message = std::move(message),
+         trust_label, reject_label, icon, danger](
             CallbackCompletion<bool> done) mutable {
             auto settled = std::make_shared<std::atomic<bool>>(false);
             auto finish = [settled, done = std::move(done)](bool accepted) mutable {
-                if (!settled->exchange(true)) done.Complete(accepted);
+                if (!settled->exchange(true)) {
+                    done.Complete(accepted);
+                }
             };
             auto layer_id = std::make_shared<LayerId>();
             *layer_id = dialogs.Show(
-                std::move(title),
-                std::move(message),
-                trust_label,
-                reject_label,
-                [finish]() mutable { finish(true); },
-                [finish]() mutable { finish(false); },
+                [title = std::move(title),
+                 message = std::move(message),
+                 trust_label,
+                 reject_label,
+                 icon,
+                 danger,
+                 finish](DialogContext ctx) -> View {
+                    return TrustConfirmDialogContent(
+                        ctx, title, message, trust_label, reject_label, icon, danger, finish);
+                },
                 DialogOptions{
                     .dismiss_on_outside_press = false,
                     .dismiss_on_cancel = true,
@@ -454,7 +498,9 @@ Task<bool> ConfirmTrustDialogAsync(
                     },
                 });
             return [dialogs, layer_id, settled] {
-                if (!settled->exchange(true)) (void)dialogs.Dismiss(*layer_id);
+                if (!settled->exchange(true)) {
+                    (void)dialogs.Dismiss(*layer_id);
+                }
             };
         });
 }
@@ -477,8 +523,13 @@ export Task<bool> ConfirmHostKeyAsync(DialogHandle dialogs, pssh::HostKeyChallen
               challenge.key_type,
               challenge.sha256_fingerprint);
     const bool accepted = co_await ConfirmTrustDialogAsync(
-        std::move(dialogs), std::move(title), std::move(message),
-        app::strings::hostkey_trust, app::strings::hostkey_reject);
+        std::move(dialogs),
+        std::move(title),
+        std::move(message),
+        app::strings::hostkey_trust,
+        app::strings::hostkey_reject,
+        IconGlyph::Shield,
+        challenge.mismatch);
     if (accepted) {
         plog::LogInfo("ssh", "Trusted host key for " + challenge.host + ":" + std::to_string(challenge.port) +
                                  " (" + challenge.key_type + " " + challenge.sha256_fingerprint + ")");
@@ -502,7 +553,9 @@ export Task<bool> ConfirmTlsCertAsync(DialogHandle dialogs, pt::TlsCertChallenge
         StringVariant(app::strings::tlscert_title),
         std::move(message),
         app::strings::tlscert_trust,
-        app::strings::tlscert_reject);
+        app::strings::tlscert_reject,
+        IconGlyph::Lock,
+        true);
     if (accepted) {
         plog::LogInfo("tls", "Trusted TLS certificate for " + challenge.host + ":" + std::to_string(challenge.port) +
                                  " (" + challenge.sha256_fingerprint + ")");

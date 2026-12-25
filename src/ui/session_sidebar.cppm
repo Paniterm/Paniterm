@@ -14,6 +14,7 @@ import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
+import paniterm.ui.segmented_bar;
 
 using namespace huxerui;
 namespace ht = huxerui::terminal;
@@ -43,41 +44,6 @@ std::string FormatTunnelBrief(const pssh::SshTunnelRule& r) {
         return "SOCKS5  " + host + ":" + std::to_string(r.listen_port);
     }
     return host + ":" + std::to_string(r.listen_port) + " -> " + r.target_host + ":" + std::to_string(r.target_port);
-}
-
-[[huxerui::composable]]
-View SidebarTabButton(StringResource label, bool active, std::function<void()> on_click) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const std::string label_str = UseString(label);
-    return Row {
-        Text(label)
-            .Style({fonts.Ui(12.0F).WithWeight(active ? FontWeight::SemiBold : FontWeight::Medium),
-                    active ? colors.on_surface : colors.on_surface_variant})
-            .LineLimit(1),
-    }.With(
-        Grow(1.0F),
-        Frame{.height = 38.0F},
-        MainAlign(MainAxisAlignment::Center),
-        CrossAlign(CrossAxisAlignment::Center),
-        Padding(EdgeInsets::Symmetric(6.0F, 0.0F)),
-        Indication{
-            .hover = IndicationLayer{
-                .fill = active ? Color::Transparent() : SidebarTabAlpha(colors.on_surface, 0.05F),
-                .placement = IndicationPlacement::BehindContent,
-                .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-            },
-            .press = IndicationLayer{
-                .fill = SidebarTabAlpha(colors.on_surface, 0.10F),
-                .placement = IndicationPlacement::BehindContent,
-                .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-            },
-        },
-        Semantics{.role = SemanticRole::Tab, .label = label_str, .selected = active})
-     .OnClick(std::move(on_click));
 }
 
 [[huxerui::composable]]
@@ -159,35 +125,6 @@ export View SessionSidebar(
 
     const State<SessionSidebarState> state = UseState(SessionSidebarState{});
     const SessionSidebarState& cur = state;
-    const State<float> tab_indicator_pos = UseState(static_cast<float>(cur.active_tab));
-
-    Lifecycle([tab_indicator_pos, tasks, target = static_cast<float>(cur.active_tab)] {
-        const float start = tab_indicator_pos.Get();
-        if (std::abs(target - start) < 0.001F) {
-            tab_indicator_pos = target;
-            return std::function<void()>([] {});
-        }
-        auto alive = std::make_shared<std::atomic<bool>>(true);
-        TaskHandle handle = tasks.Launch([alive, tab_indicator_pos, start, target]() -> Task<void> {
-            constexpr double duration_ms = 200.0;
-            const auto t0 = std::chrono::steady_clock::now();
-            while (alive->load(std::memory_order_acquire)) {
-                co_await Delay(std::chrono::milliseconds(16));
-                if (!alive->load(std::memory_order_acquire)) co_return;
-                const double elapsed = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - t0).count();
-                const float u = static_cast<float>(std::clamp(elapsed / duration_ms, 0.0, 1.0));
-                const float inv = 1.0F - u;
-                const float eased = 1.0F - inv * inv * inv;
-                tab_indicator_pos = start + (target - start) * eased;
-                if (u >= 1.0F) break;
-            }
-        });
-        return std::function<void()>([alive, handle]() mutable {
-            alive->store(false, std::memory_order_release);
-            handle.Cancel();
-        });
-    }, cur.active_tab);
 
     const bool is_ssh = active_tab.ssh_config.has_value();
     const std::optional<int> rtt = is_ssh
@@ -589,38 +526,40 @@ export View SessionSidebar(
         }.With(Grow(1.0F), Padding(EdgeInsets::All(10.0F)), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
 
-    const float indicator_pos = tab_indicator_pos.Get();
-    const Color indicator_col = colors.primary;
     auto switch_sidebar_tab = [state](std::size_t idx) {
-        if (state.Get().active_tab == idx) return;
-        state.Update([idx](SessionSidebarState& s) { s.active_tab = idx; });
+        if (state.Get().active_tab == idx) {
+            return;
+        }
+        state.Update([idx](SessionSidebarState& s) {
+            s.active_tab = idx;
+        });
     };
 
     return Column {
-        Stack {
-            Row {
-                SidebarTabButton(app::strings::session_tab_overview, cur.active_tab == 0U, [switch_sidebar_tab] {
-                    switch_sidebar_tab(0U);
-                }),
-                SidebarTabButton(app::strings::session_tab_tunnels, cur.active_tab == 1U, [switch_sidebar_tab] {
-                    switch_sidebar_tab(1U);
-                }),
-                SidebarTabButton(app::strings::session_tab_hosts, cur.active_tab == 2U, [switch_sidebar_tab] {
-                    switch_sidebar_tab(2U);
-                }),
-            }.With(Frame{.height = 38.0F}),
-            Canvas([indicator_pos, indicator_col](PaintContext& ctx, Size size) {
-                if (size.width <= 0.0F || size.height <= 0.0F) return;
-                constexpr float kTabCount = 3.0F;
-                const float slot_w = size.width / kTabCount;
-                const float inset = std::min(12.0F, slot_w * 0.16F);
-                const float x = std::clamp(indicator_pos, 0.0F, 2.0F) * slot_w + inset;
-                const float w = std::max(8.0F, slot_w - inset * 2.0F);
-                ctx.DrawRect(Rect{x, size.height - 2.5F, w, 2.5F}, indicator_col, CornerRadii{1.25F});
-            }),
+        Row {
+            CapsuleSegmentedBar(
+                std::vector<CapsuleSegmentItem>{
+                    {.label = app::strings::session_tab_overview},
+                    {.label = app::strings::session_tab_tunnels},
+                    {.label = app::strings::session_tab_hosts},
+                },
+                cur.active_tab,
+                switch_sidebar_tab,
+                CapsuleBarStyle{
+                    .tone = CapsuleBarTone::Accent,
+                    .expand = true,
+                    .item_height = 26.0F,
+                    .font_size = 12.0F,
+                    .track_padding = 2.0F,
+                    .item_gap = 2.0F,
+                    .horizontal_padding = 6.0F,
+                    .corner_radius = 6.0F,
+                })
+                .With(Grow(1.0F)),
         }.With(
-            Align(HorizontalAlignment::Stretch, VerticalAlignment::Stretch),
             Frame{.height = 38.0F},
+            Padding(EdgeInsets::Symmetric(6.0F, 4.0F)),
+            CrossAlign(CrossAxisAlignment::Center),
             Background(pal.panel_bg)),
         Divider(),
         std::move(tab_body),

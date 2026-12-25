@@ -238,3 +238,143 @@ UTest workspace_multi_pane_lifecycle{
         const auto ssh_id = ws.AppendTab(ps::SessionKind::Ssh, "prod", false);
         expect(!ws.Find(ssh_id)->CanOpenAdditionalPane());
     }};
+
+UTest paste_editor_normalization{
+    "NormalizePasteEditorText normalizes CRLF/CR, preserves trailing newline, and strips control bytes", [] {
+        expect(eq(ps::NormalizePasteEditorText("echo 1\r\necho 2\r\n"), std::string("echo 1\necho 2\n")));
+        expect(eq(ps::NormalizePasteEditorText("echo 1\r\necho 2"), std::string("echo 1\necho 2")));
+        expect(eq(ps::NormalizePasteEditorText("lineA\rlineB"), std::string("lineA\nlineB")));
+        expect(eq(ps::NormalizePasteEditorText("a\tb\x07\x7f\nc"), std::string("a\tb\nc")));
+        expect(eq(ps::NormalizePasteEditorText("\n"), std::string("\n")));
+    }};
+
+UTest sftp_selection_file_manager_semantics{
+    "SftpSelectionModel handles single, Ctrl-toggle, Shift-range, Ctrl+A, and right-click selection", [] {
+        const std::vector<std::string> items{
+            "/home/dir_a",
+            "/home/dir_b",
+            "/home/file_1.txt",
+            "/home/file_2.txt",
+        };
+        ps::SftpSelectionModel sel;
+
+        // 单击仅选中当前项，单击上级目录仅选中 .. 且不混入真实条目
+        sel.SelectParent();
+        expect(sel.IsParentSelected());
+        expect(eq(sel.RealSelectedCount(), std::size_t{0}));
+
+        sel.ClickEntry(items[0], false, false, items);
+        expect(!sel.IsParentSelected());
+        expect(eq(sel.RealSelectedCount(), std::size_t{1}));
+        expect(sel.IsSelected(items[0]));
+
+        // Ctrl+单击叠加并支持反选切换
+        sel.ClickEntry(items[2], true, false, items);
+        expect(eq(sel.RealSelectedCount(), std::size_t{2}));
+        expect(sel.IsSelected(items[0]));
+        expect(sel.IsSelected(items[2]));
+
+        sel.ClickEntry(items[0], true, false, items);
+        expect(eq(sel.RealSelectedCount(), std::size_t{1}));
+        expect(!sel.IsSelected(items[0]));
+        expect(sel.IsSelected(items[2]));
+
+        // Shift+单击按锚点做连续区间选中
+        sel.ClickEntry(items[0], false, false, items);
+        sel.ClickEntry(items[2], false, true, items);
+        expect(eq(sel.RealSelectedCount(), std::size_t{3}));
+        expect(sel.IsSelected(items[0]));
+        expect(sel.IsSelected(items[1]));
+        expect(sel.IsSelected(items[2]));
+
+        // 右键已选中项中的任意一项保留整个已选集合
+        sel.PrepareContextMenu(items[1]);
+        expect(eq(sel.RealSelectedCount(), std::size_t{3}));
+        expect(sel.IsSelected(items[0]));
+        expect(sel.IsSelected(items[1]));
+        expect(sel.IsSelected(items[2]));
+
+        // 右键未选中项则立即切换为仅选中该项
+        sel.PrepareContextMenu(items[3]);
+        expect(eq(sel.RealSelectedCount(), std::size_t{1}));
+        expect(sel.IsSelected(items[3]));
+
+        // Ctrl+A 全选当前全部可见文件夹和文件（不含 ..）
+        sel.SelectAll(items);
+        expect(eq(sel.RealSelectedCount(), std::size_t{4}));
+        expect(!sel.IsSelected(ps::kSftpParentRowKey));
+
+        // 刷新同目录时清理已删除/重命名的陈旧路径
+        const std::vector<std::string> after_delete{items[0], items[3]};
+        sel.PruneTo(after_delete);
+        expect(eq(sel.RealSelectedCount(), std::size_t{2}));
+        expect(sel.IsSelected(items[0]));
+        expect(sel.IsSelected(items[3]));
+    }};
+
+UTest sftp_text_open_validation_test{
+    "SFTP text file open blacklist, binary magic/NUL guard, and BOM/CRLF round-trip", [] {
+        auto as_bytes = [](std::string_view sv) {
+            return std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(sv.data()),
+                sv.size());
+        };
+
+        // 常见文本、配置、隐藏点文件与无扩展名脚本通过预检
+        expect(ps::CheckSftpTextOpenPrecheck("notes.txt", 128) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("config.yaml", 512) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("docker-compose.yml", 1024) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck(".bashrc", 2048) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck(".bash_profile", 640) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("nginx.conf", 4096) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("oss.sh", 8192) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("index.ts", 2048) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("Dockerfile", 900) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenPrecheck("deploy_worker", 4096) == ps::SftpFileOpenReject::None);
+
+        // 二进制程序、动态库（含版本化 .so.x.y）、压缩包、图片、PDF 等黑名单文件直接拦截
+        expect(ps::CheckSftpTextOpenPrecheck("paniterm.exe", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("libssh2.so", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("libc.so.6", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("libcurl.so.4.8.0", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("agent.dylib", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("archive.tar.gz", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("avatar.PNG", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("manual.pdf", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+        expect(ps::CheckSftpTextOpenPrecheck("core.31892", 1024) == ps::SftpFileOpenReject::BlacklistedName);
+
+        // 超出上限的大文本文件拦截并提示下载打开
+        expect(ps::CheckSftpTextOpenPrecheck("huge.log", ps::kMaxSftpTextOpenBytes + 1ULL) ==
+               ps::SftpFileOpenReject::TooLarge);
+
+        // 内容校验放行空文件、中英文 UTF-8、UTF-8 BOM 与 ANSI 日志控制符
+        expect(ps::CheckSftpTextOpenContent({}) == ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenContent(as_bytes("#!/usr/bin/env bash\nexport LANG=zh_CN.UTF-8\n# 中文配置\n")) ==
+               ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenContent(as_bytes("\xEF\xBB\xBFkey: value\r\nname: 北京云\r\n")) ==
+               ps::SftpFileOpenReject::None);
+        expect(ps::CheckSftpTextOpenContent(as_bytes("\x1B[32mINFO\x1B[0m ready\n")) ==
+               ps::SftpFileOpenReject::None);
+
+        // 内容校验拦截无扩展名的 Linux ELF 可执行程序、Mach-O、含 NUL 字节二进制流及非法 UTF-8
+        const std::string elf_bin("\x7F" "ELF\x02\x01\x01\x00\x00\x00", 10U);
+        expect(ps::CheckSftpTextOpenContent(as_bytes(elf_bin)) == ps::SftpFileOpenReject::BinaryContent);
+
+        const std::string nul_bin("hello\x00world", 11U);
+        expect(ps::CheckSftpTextOpenContent(as_bytes(nul_bin)) == ps::SftpFileOpenReject::BinaryContent);
+
+        const std::string bad_utf8("prefix-\xFF\xFE-invalid", 17U);
+        expect(ps::CheckSftpTextOpenContent(as_bytes(bad_utf8)) == ps::SftpFileOpenReject::InvalidTextEncoding);
+
+        // BOM 与 CRLF 解码和重编码保持无损往返
+        const std::string raw_crlf_bom = "\xEF\xBB\xBF" "server:\r\n  port: 8080\r\n";
+        const ps::DecodedSftpText decoded = ps::DecodeSftpTextContent(as_bytes(raw_crlf_bom));
+        expect(decoded.has_utf8_bom);
+        expect(decoded.has_crlf);
+        expect(eq(decoded.text, std::string("server:\n  port: 8080\n")));
+        const std::string reencoded = ps::EncodeSftpTextContent(
+            decoded.text,
+            decoded.has_utf8_bom,
+            decoded.has_crlf);
+        expect(eq(reencoded, raw_crlf_bom));
+    }};

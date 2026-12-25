@@ -32,6 +32,7 @@ import paniterm.ui.keys;
 import paniterm.ui.settings;
 import paniterm.ui.tabs;
 import paniterm.ui.sftp;
+import paniterm.ui.sftp_ops;
 import paniterm.ui.tunnel_dialog;
 import paniterm.ui.theme;
 import paniterm.ui.windows;
@@ -452,22 +453,15 @@ View Workspace(State<ps::AppSettings> settings_state) {
     };
 
     const std::string tunnels_win_title = UseString(app::strings::tunnels_title);
-    auto open_tunnels_for = [application, dialogs, tool_windows, settings_state,
-                             tunnels_win_title, bump_tunnel_revision](const ps::SessionTab& tab) {
-        if (!tab.tunnels) return;
+    (void)tunnels_win_title;
+    (void)tool_windows;
+    auto open_tunnels_for = [dialogs, bump_tunnel_revision](const ps::SessionTab& tab) {
+        if (!tab.tunnels) {
+            return;
+        }
         const std::vector<pssh::SshTunnelRule> saved =
             tab.ssh_config ? tab.ssh_config->tunnels : std::vector<pssh::SshTunnelRule>{};
-        pui::OpenTunnelsWindow(
-            application,
-            dialogs,
-            tool_windows,
-            settings_state,
-            tab.id,
-            tunnels_win_title,
-            tab.title,
-            tab.tunnels,
-            saved,
-            bump_tunnel_revision);
+        pui::ShowTunnelsDialog(dialogs, tab.tunnels, saved, bump_tunnel_revision);
     };
 
     const pui::TabCallbacks tab_callbacks{

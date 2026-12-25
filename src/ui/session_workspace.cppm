@@ -153,6 +153,113 @@ std::int64_t NowSteadyMs() noexcept {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// 收敛多行粘贴编辑框状态，避免跨模块重复具象化裸 State<TextEditingValue>
+struct PasteEditorState {
+    TextEditingValue value;
+};
+
+// 多行粘贴确认弹窗内容：以可编辑多行等宽输入框展示待粘贴内容，支持粘贴前修改并跟随亮暗主题与中英文配置
+[[huxerui::composable]]
+View MultilinePasteDialogContent(
+    DialogContext ctx,
+    std::string initial_text,
+    ViewHandle confirm_focus,
+    std::function<void(std::string)> on_confirm,
+    std::function<void()> on_finish_focus) {
+    const ThemeSpec& theme = UseTheme();
+    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
+    const ColorScheme& colors = theme.colors;
+    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const bool dark = theme.brightness == ThemeBrightness::Dark;
+    const State<PasteEditorState> editor_state = UseState(PasteEditorState{
+        .value = TextEditingValue::FromText(std::move(initial_text)),
+    });
+    const TextEditingValue current_value = editor_state.Get().value;
+    const bool can_paste = !current_value.text.empty();
+
+    auto cancel = [ctx, on_finish_focus] {
+        (void)ctx.Dismiss();
+        if (on_finish_focus) {
+            on_finish_focus();
+        }
+    };
+    auto confirm = [ctx, editor_state, on_confirm, on_finish_focus] {
+        std::string edited = editor_state.Get().value.text;
+        if (edited.empty()) {
+            return;
+        }
+        (void)ctx.Dismiss();
+        if (on_confirm) {
+            on_confirm(std::move(edited));
+        }
+        if (on_finish_focus) {
+            on_finish_focus();
+        }
+    };
+
+    TextFieldStyle paste_tf_style = UseEnvironment<TextFieldStyle>();
+    paste_tf_style.variant = TextFieldVariant::Outlined;
+    paste_tf_style.text_style = TextStyle{fonts.Mono(12.5F), colors.on_surface};
+    paste_tf_style.padding = EdgeInsets::Symmetric(12.0F, 10.0F);
+    paste_tf_style.outlined.background = dark ? pal.input_bg : pal.panel_bg;
+    ThemeDefinition paste_tf_overrides;
+    paste_tf_overrides.Set(std::move(paste_tf_style));
+
+    return DialogScaffold(
+        DialogHeader(app::strings::paste_multiline_title, cancel, {}, IconGlyph::Terminal),
+        Column {
+            Text(app::strings::paste_multiline_hint)
+                .Style({fonts.Ui(12.5F), colors.on_surface_variant}),
+            Theme {
+                std::move(paste_tf_overrides),
+                TextField(current_value)
+                    .Variant(TextFieldVariant::Outlined)
+                    .LineLimits(TextFieldLineLimits::MultiLine(5, 12))
+                    .OnChanged([editor_state](const TextEditingValue& next) {
+                        editor_state.Update([&next](PasteEditorState& st) {
+                            st.value = next;
+                        });
+                    }),
+            },
+        }.With(
+            Spacing(10.0F),
+            CrossAlign(CrossAxisAlignment::Stretch)),
+        DialogActionsBar({
+            ActionButton(app::strings::action_cancel, cancel, ActionTone::Secondary),
+            ActionButton(app::strings::action_paste, confirm, ActionTone::Primary, can_paste, confirm_focus),
+        }),
+        DialogSize::Form);
+}
+
+void ShowMultilinePasteDialog(
+    const DialogHandle& dialogs,
+    ViewHandle confirm_focus,
+    std::string paste_text,
+    std::function<void(std::string)> on_confirm,
+    std::function<void()> on_finish_focus) {
+    std::string normalized = ps::NormalizePasteEditorText(paste_text);
+    auto layer_id = std::make_shared<LayerId>();
+    *layer_id = dialogs.Show(
+        [normalized = std::move(normalized),
+         confirm_focus,
+         on_confirm = std::move(on_confirm),
+         on_finish_focus](DialogContext ctx) -> View {
+            return MultilinePasteDialogContent(
+                ctx, normalized, confirm_focus, on_confirm, on_finish_focus);
+        },
+        DialogOptions{
+            .dismiss_on_outside_press = false,
+            .dismiss_on_cancel = true,
+            .on_dismiss_request = [dialogs, layer_id, on_finish_focus]() {
+                (void)dialogs.Dismiss(*layer_id);
+                if (on_finish_focus) {
+                    on_finish_focus();
+                }
+            },
+            .initial_focus = confirm_focus,
+        });
+}
+
 // 终端视图容器：依赖 Lib-Terminal 内置 10px 紧凑内边距，内置 530ms 光标闪烁（输入/点击/滚动时保持常亮）与稳定焦点归还
 [[huxerui::composable]]
 View TerminalCanvasView(
@@ -166,6 +273,8 @@ View TerminalCanvasView(
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
     const ViewHandle focus = UseViewHandle();
+    const ViewHandle paste_confirm_focus = UseViewHandle();
+    const DialogHandle dialogs = UseDialog();
     const TaskScope tasks = UseTaskScope();
     const State<bool> blink_visible = UseState(true);
     const State<std::shared_ptr<std::atomic<std::int64_t>>> last_activity_ms =
@@ -218,19 +327,39 @@ View TerminalCanvasView(
         if (!blink_visible.Get()) blink_visible = true;
     };
 
-    // 终端已通过活动光标指示键盘焦点，局部关闭 focus_ring 避免输入按键触发 focus_visible 时在外圈绘制蓝框
-    // ProvideEnvironment 节点禁止直接挂载修饰符，Grow(1.0F) 由其唯一子节点透传给外层 Column
-    ThemeSpec terminal_theme = theme;
-    terminal_theme.interactions.focus_ring = FocusRing{Color::Transparent(), 0.0F, 0.0F};
+    auto restore_terminal_focus = [focus, tasks] {
+        tasks.Launch([focus]() -> Task<void> {
+            co_await Delay(std::chrono::milliseconds(16));
+            (void)focus.RequestFocus(false);
+        });
+    };
+
+    // 局部关闭终端外圈 focus_ring 时必须通过完整 ThemeDefinition 下发，避免裸 ProvideEnvironment(ThemeSpec) 截断弹窗与右键菜单主题样式
     const std::string term_key = "pane:" + std::to_string(tab_id) + ":" + std::to_string(pane_id);
     const bool show_cursor = !cursor_blink || blink_visible.Get();
+    ht::TerminalOptions term_options{
+        .confirm_paste = [dialogs, paste_confirm_focus, restore_terminal_focus](
+                             std::string paste_text,
+                             std::function<void(std::string)> accept) {
+            ShowMultilinePasteDialog(
+                dialogs,
+                paste_confirm_focus,
+                std::move(paste_text),
+                std::move(accept),
+                restore_terminal_focus);
+        },
+    };
 
     return Column {
-        ProvideEnvironment(
-            std::move(terminal_theme),
-            ht::Terminal(session, BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor))
+        Theme {
+            BuildPanitermThemeDefinition(theme.brightness, fonts, false),
+            ht::Terminal(
+                session,
+                BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor),
+                std::move(term_options))
                 .Key(term_key)
-                .With(Grow(1.0F), focus)),
+                .With(Grow(1.0F), focus),
+        },
     }
         .With(
             Grow(1.0F),
