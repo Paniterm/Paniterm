@@ -823,7 +823,7 @@ export View App() {
         std::move(env),
         HuxerTheme {
             pui::BuildPanitermThemeSpec(brightness, fonts),
-            pui::WithSegmentedButtonMotion(Workspace(settings)),
+            Workspace(settings),
         });
 }
 

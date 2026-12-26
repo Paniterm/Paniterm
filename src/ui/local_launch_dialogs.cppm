@@ -9,6 +9,7 @@ import paniterm.log;
 import paniterm.transport;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -533,10 +534,10 @@ View ContainerTerminalDialogContent(
 
     View body = Column {
         Row {
-            SegmentedButton(
+            SegmentedBar(
                 {"Docker", "Podman"},
-                draft.runtime == pt::ContainerRuntime::Podman ? 1U : 0U)
-                .OnChanged([draft_state](std::size_t idx) {
+                draft.runtime == pt::ContainerRuntime::Podman ? 1U : 0U,
+                [draft_state](std::size_t idx) {
                     draft_state.Update([idx](ContainerDialogDraft& d) {
                         d.runtime = idx == 1U ? pt::ContainerRuntime::Podman : pt::ContainerRuntime::Docker;
                     });

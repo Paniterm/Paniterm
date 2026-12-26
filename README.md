@@ -29,6 +29,7 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 
 - 构建与依赖管理：[mcpp](https://github.com/mcpp-community/mcpp)（纯 C++23 Modules 构建图）
 - 界面采用 `huxerui.huxerui`（`0.9.5`）自带的 Huxer Design，支持浅色、深色和跟随系统。分段选择器使用[换向补丁](patches/huxerui-segment-motion.patch)，连续切换时从当前位置滑向最新选择。
+- [文本指针补丁](patches/huxerui-text-cursor.patch) 让鼠标悬停在可编辑输入框时显示 I 形指针。
 - Linux 构建自动应用 [GTK 兼容补丁](patches/huxerui-gtk-transform.patch)，用于 Cairo 渲染器下的 SVG 图标和滚动内容。
 - 终端与设备通信使用 `huxerui.terminal`（`0.1.0`）和 `Lib-DeviceIO`（`0.1.0`），Git 提交由 [mcpp.lock](mcpp.lock) 锁定。
 - SSH 协议栈：`compat.libssh2`（`1.11.1`，内置 `compat.mbedtls` 图内源码编译）+ `chriskohlhoff.asio`

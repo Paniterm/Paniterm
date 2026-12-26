@@ -11,6 +11,7 @@ import paniterm.ssh;
 import paniterm.transport;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -273,14 +274,14 @@ export View SettingsDialogContent(
         std::vector<View> appearance_rows;
         appearance_rows.push_back(SettingRow(
             app::strings::settings_color_mode,
-            SegmentedButton(
+            SegmentedBar(
                 std::vector<SegmentedButtonItem>{
                     SegmentedButtonItem(app::images::icon_theme_system, app::strings::appearance_system),
                     SegmentedButtonItem(app::images::icon_sun, app::strings::appearance_light),
                     SegmentedButtonItem(app::images::icon_moon, app::strings::appearance_dark),
                 },
-                theme_idx)
-                .OnChanged([settings_state](std::size_t idx) {
+                theme_idx,
+                [settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.theme = ps::ThemePreference::Light;
                         else if (idx == 2U) s.theme = ps::ThemePreference::Dark;
@@ -306,14 +307,14 @@ export View SettingsDialogContent(
                     Semantics{.label = UseString(app::strings::settings_terminal_font_size)})));
         appearance_rows.push_back(SettingRow(
             app::strings::settings_cursor_style,
-            SegmentedButton(
-                std::vector<StringVariant>{
+            SegmentedBar(
+                {
                     app::strings::cursor_style_bar,
                     app::strings::cursor_style_block,
                     app::strings::cursor_style_underline,
                 },
-                cursor_idx)
-                .OnChanged([settings_state](std::size_t idx) {
+                cursor_idx,
+                [settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.terminal_cursor_style = ps::TerminalCursorStyle::Block;
                         else if (idx == 2U) s.terminal_cursor_style = ps::TerminalCursorStyle::Underline;
@@ -547,10 +548,10 @@ export View SettingsDialogContent(
         std::vector<View> behavior_rows;
         behavior_rows.push_back(SettingRow(
             app::strings::settings_language_title,
-            SegmentedButton(
+            SegmentedBar(
                 {app::strings::language_system, app::strings::language_en, app::strings::language_zh},
-                lang_idx)
-                .OnChanged([settings_state](std::size_t idx) {
+                lang_idx,
+                [settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.language = "en";
                         else if (idx == 2U) s.language = "zh";
@@ -607,10 +608,10 @@ export View SettingsDialogContent(
                     ? View(Text(std::to_string(cur.connect_timeout_ms) + " ms")
                                .Style({fonts.Mono(11.5F), colors.on_surface_variant}))
                     : View{},
-                SegmentedButton(
+                SegmentedBar(
                     {"5 s", "10 s", "15 s", "30 s"},
-                    timeout_idx)
-                    .OnChanged([settings_state](std::size_t idx) {
+                    timeout_idx,
+                    [settings_state](std::size_t idx) {
                         const int ms = idx == 0U ? 5000 : (idx == 2U ? 15000 : (idx == 3U ? 30000 : 10000));
                         UpdateAndSave(settings_state, [ms](ps::AppSettings& s) { s.connect_timeout_ms = ms; });
                     })
@@ -692,10 +693,10 @@ export View SettingsDialogContent(
                     ? View(Text(std::to_string(cur.log_max_file_mb) + " MB")
                                .Style({fonts.Mono(11.5F), colors.on_surface_variant}))
                     : View{},
-                SegmentedButton(
+                SegmentedBar(
                     {"2 MB", "5 MB", "10 MB", "50 MB"},
-                    log_size_idx)
-                    .OnChanged([settings_state](std::size_t idx) {
+                    log_size_idx,
+                    [settings_state](std::size_t idx) {
                         const int mb = idx == 0U ? 2 : (idx == 2U ? 10 : (idx == 3U ? 50 : 5));
                         UpdateAndSave(settings_state, [mb](ps::AppSettings& s) { s.log_max_file_mb = mb; });
                     })
@@ -761,15 +762,15 @@ export View SettingsDialogContent(
     View body_view;
     if (use_top_nav) {
         body_view = Column {
-            SegmentedButton(
-                std::vector<StringVariant>{
+            SegmentedBar(
+                {
                     app::strings::settings_cat_general,
                     app::strings::settings_cat_connection,
                     app::strings::settings_cat_security,
                     app::strings::settings_cat_shortcuts,
                 },
-                active_cat)
-                .OnChanged(switch_category),
+                active_cat,
+                switch_category),
             ScrollPane(right_content)
                 .With(Grow(1.0F)),
         }.With(Grow(1.0F), Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));

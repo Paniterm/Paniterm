@@ -13,6 +13,7 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -522,10 +523,10 @@ export View SessionSidebar(
 
     return Column {
         Row {
-            SegmentedButton(
+            SegmentedBar(
                 {app::strings::session_tab_overview, app::strings::session_tab_tunnels, app::strings::session_tab_hosts},
-                cur.active_tab)
-                .OnChanged(switch_sidebar_tab)
+                cur.active_tab,
+                switch_sidebar_tab)
                 .With(Grow(1.0F)),
         }.With(
             Padding(EdgeInsets::Symmetric(6.0F, 4.0F)),

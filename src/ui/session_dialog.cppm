@@ -14,6 +14,7 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -333,15 +334,15 @@ View SessionDialogContent(
         }.With(Spacing(8.0F)),
         std::move(user_name_row),
         FormSectionHeader(app::strings::session_section_auth),
-        SegmentedButton(
+        SegmentedBar(
             std::vector<SegmentedButtonItem>{
                 SegmentedButtonItem(app::strings::auth_auto),
                 SegmentedButtonItem(app::images::icon_key, app::strings::auth_key),
                 SegmentedButtonItem(app::images::icon_lock, app::strings::auth_password),
                 SegmentedButtonItem(app::strings::auth_kbdint),
             },
-            auth_idx)
-            .OnChanged([form_state](std::size_t idx) {
+            auth_idx,
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     if (idx == 1U) f.auth = pssh::AuthMethod::PublicKey;
                     else if (idx == 2U) f.auth = pssh::AuthMethod::Password;
@@ -411,10 +412,10 @@ View SessionDialogContent(
         saved_tunnel_views.empty()
             ? View{}
             : Column(std::move(saved_tunnel_views)).With(Spacing(5.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-        SegmentedButton(
+        SegmentedBar(
             {app::strings::tunnel_kind_local, app::strings::tunnel_kind_socks5},
-            tun_draft.kind == pssh::TunnelKind::LocalForward ? std::size_t{0} : std::size_t{1})
-            .OnChanged([draft_tunnel](std::size_t idx) {
+            tun_draft.kind == pssh::TunnelKind::LocalForward ? std::size_t{0} : std::size_t{1},
+            [draft_tunnel](std::size_t idx) {
                 draft_tunnel.Update([idx](DraftTunnelForm& d) {
                     d.kind = idx == 0U ? pssh::TunnelKind::LocalForward : pssh::TunnelKind::DynamicSocks5;
                 });
@@ -566,32 +567,32 @@ View SessionDialogContent(
                 });
             }),
         FormFieldLabel(app::strings::field_serial_databits),
-        SegmentedButton(
+        SegmentedBar(
             {"5", "6", "7", "8"},
-            databits_idx)
-            .OnChanged([form_state](std::size_t idx) {
+            databits_idx,
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     f.serial_data_bits = static_cast<std::uint8_t>(std::min<std::size_t>(idx, 3U) + 5U);
                 });
             }),
         FormFieldLabel(app::strings::field_serial_stopbits),
-        SegmentedButton(
+        SegmentedBar(
             {"1", "2"},
-            stopbits_idx)
-            .OnChanged([form_state](std::size_t idx) {
+            stopbits_idx,
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     f.serial_stop_bits = (idx == 1U) ? pt::SerialStopBits::Two : pt::SerialStopBits::One;
                 });
             }),
         FormFieldLabel(app::strings::field_serial_parity),
-        SegmentedButton(
-            std::vector<StringVariant>{
+        SegmentedBar(
+            {
                 app::strings::serial_parity_none,
                 app::strings::serial_parity_odd,
                 app::strings::serial_parity_even,
             },
-            parity_idx)
-            .OnChanged([form_state](std::size_t idx) {
+            parity_idx,
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     if (idx == 1U) f.serial_parity = pt::SerialParity::Odd;
                     else if (idx == 2U) f.serial_parity = pt::SerialParity::Even;
@@ -683,13 +684,13 @@ View SessionDialogContent(
     }
     View container_fields = Column {
         FormSectionHeader(app::strings::session_section_connection),
-        SegmentedButton(
+        SegmentedBar(
             std::vector<SegmentedButtonItem>{
                 SegmentedButtonItem(app::images::icon_container, "Docker"),
                 SegmentedButtonItem(app::images::icon_container, "Podman"),
             },
-            form.container_runtime == pt::ContainerRuntime::Podman ? std::size_t{1} : std::size_t{0})
-            .OnChanged([form_state](std::size_t idx) {
+            form.container_runtime == pt::ContainerRuntime::Podman ? std::size_t{1} : std::size_t{0},
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     f.container_runtime = idx == 1U ? pt::ContainerRuntime::Podman : pt::ContainerRuntime::Docker;
                 });

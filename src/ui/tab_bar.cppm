@@ -211,6 +211,22 @@ export bool HandleTabKeyShortcut(
     return false;
 }
 
+// 让会话标签间的缝隙和末尾空白先于滚动容器命中拖动区，标签自身优先响应点击
+export View TitleBarTabs(std::vector<View> tabs) {
+    if (tabs.empty()) {
+        return Spacer().With(Grow(1.0F));
+    }
+    return ScrollPane(
+        Row(std::move(tabs)).With(
+            WindowDragRegion{},
+            Spacing(4.0F),
+            CrossAlign(CrossAxisAlignment::Center),
+            Semantics{.role = SemanticRole::TabList}),
+        Axis::Horizontal)
+        .FillViewport()
+        .With(Grow(1.0F), Frame{.height = 28.0F});
+}
+
 // 顶栏一体化标签条：固定「主页」按钮 + 快速切换菜单 + 动态会话标签（带官方系统图标）
 [[huxerui::composable]]
 export View UnifiedTabStrip(
@@ -406,15 +422,13 @@ export View UnifiedTabStrip(
     return Row {
         std::move(home_tab),
         std::move(quick_jump),
-        !tab_views.empty()
-            ? ScrollPane(
-                  Row(std::move(tab_views))
-                      .With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center),
-                            Semantics{.role = SemanticRole::TabList}),
-                  Axis::Horizontal)
-                  .With(Grow(1.0F), Frame{.height = 28.0F})
-            : Spacer().With(Grow(1.0F)),
-    }.With(Grow(1.0F), Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center));
+        TitleBarTabs(std::move(tab_views)),
+    }.With(
+        Grow(1.0F),
+        Spacing(4.0F),
+        // 标签溢出时也为系统拖动与双击保留一段空白
+        Padding(EdgeInsets{.right = 32.0F}),
+        CrossAlign(CrossAxisAlignment::Center));
 }
 
 } // namespace paniterm::ui

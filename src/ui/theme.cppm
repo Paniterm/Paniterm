@@ -32,13 +32,23 @@ export SegmentedButtonStyle PanitermSegmentedButtonStyle(SegmentedButtonStyle st
     return style;
 }
 
-// 在窗口的 Huxer 主题内读取当前明暗样式，只覆盖分段选择器
+// 读取控件所在位置的明暗样式，只覆盖当前分段选择器
 [[huxerui::composable]]
 export View WithSegmentedButtonMotion(View content) {
     const auto& style = UseEnvironment<SegmentedButtonStyle>();
     ThemeDefinition overrides;
     overrides.Set(PanitermSegmentedButtonStyle(style));
     return Theme {std::move(overrides), std::move(content)};
+}
+
+// 收紧 SFTP 工具栏的路径和搜索框，保留大字号需要的自然行高
+export ThemeDefinition SftpToolbarTheme(TextFieldStyle style) {
+    style.outlined.minimum_height = 32.0F;
+    style.padding.top = 5.0F;
+    style.padding.bottom = 5.0F;
+    ThemeDefinition overrides;
+    overrides.Set(std::move(style));
+    return overrides;
 }
 
 // 粘贴确认和 SFTP 编辑器共享等宽字体，保留输入框的其他主题属性

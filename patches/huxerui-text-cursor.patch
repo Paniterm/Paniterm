@@ -1,0 +1,15 @@
+diff --git a/src/runtime/runtime_pointer_interaction.cpp b/src/runtime/runtime_pointer_interaction.cpp
+--- a/src/runtime/runtime_pointer_interaction.cpp
++++ b/src/runtime/runtime_pointer_interaction.cpp
+@@ -1881,6 +1881,11 @@
+         if ((*node)->properties.pointer_cursor.has_value()) {
+           kind = *(*node)->properties.pointer_cursor;
+           break;
+         }
++        // 启用的输入框默认使用文本指针，保留控件显式设置的指针
++        if ((*node)->kind == detail::NodeKind::TextField && (*node)->interaction.enabled) {
++          kind = PointerCursorKind::Text;
++          break;
++        }
+       }
+     }

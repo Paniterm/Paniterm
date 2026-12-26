@@ -10,6 +10,7 @@ import paniterm.workspace;
 import paniterm.ui.connect;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 import paniterm.ui.windows;
 
@@ -187,10 +188,10 @@ View TunnelsDialogContent(
             .With(Grow(1.0F))
             .Key("tunnel_rules_scroll"),
         Divider(),
-        SegmentedButton(
+        SegmentedBar(
             {app::strings::tunnel_kind_local, app::strings::tunnel_kind_socks5},
-            is_local ? std::size_t{0} : std::size_t{1})
-            .OnChanged([draft_state](std::size_t idx) {
+            is_local ? std::size_t{0} : std::size_t{1},
+            [draft_state](std::size_t idx) {
                 draft_state.Update([idx](TunnelDialogDraft& d) {
                     if (idx == 0) {
                         d.kind = pssh::TunnelKind::LocalForward;

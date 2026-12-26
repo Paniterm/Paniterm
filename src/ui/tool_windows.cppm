@@ -37,13 +37,12 @@ View ToolWindowRoot(
         std::move(env),
         HuxerTheme {
             theme,
-            WithSegmentedButtonMotion(
-                Column {
-                    content_factory(self_window),
-                }.With(
-                    Grow(1.0F),
-                    CrossAlign(CrossAxisAlignment::Stretch),
-                    Background(theme.colors.background))),
+            Column {
+                content_factory(self_window),
+            }.With(
+                Grow(1.0F),
+                CrossAlign(CrossAxisAlignment::Stretch),
+                Background(theme.colors.background)),
         });
 }
 

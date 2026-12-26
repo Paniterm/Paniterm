@@ -22,9 +22,9 @@
 | [src/session/workspace.cppm](../src/session/workspace.cppm)（`paniterm.workspace`） | 多标签页会话列表（含纯 SFTP 与各类轻量传输会话）、连接态、SFTP/隧道句柄与批量关闭 |
 | [src/session/single_instance.cppm](../src/session/single_instance.cppm) / [single_instance.cpp](../src/session/single_instance.cpp)（`paniterm.single_instance`） | GUI 单例检测与窗口唤醒（`NDEBUG` 发布模式默认启用，Debug 构建或 `--debug` 允许运行多实例，OS 内核锁 + 本机唤醒端口） |
 | [src/ui/ui_kit.cppm](../src/ui/ui_kit.cppm)（`paniterm.ui.kit`） | 用 SDK 的 `Button`、`IconButton`、`Chip`、`Select` 封装共用操作与图文下拉框，保留紧凑尺寸和危险操作提示。终端字号在设置页直接使用 `SpinBox` |
-| [src/ui/home_manager.cppm](../src/ui/home_manager.cppm) / [home_views.cppm](../src/ui/home_views.cppm) / [segmented_bar.cppm](../src/ui/segmented_bar.cppm) | 主页主机列表与搜索。已保存、最近连接和系统 SSH 共用按内容定高的 `HomeHostCardItem`。`HomeScopeBar` 把主机计数加入 SDK 分段选择器的选项标签 |
+| [src/ui/home_manager.cppm](../src/ui/home_manager.cppm) / [home_views.cppm](../src/ui/home_views.cppm) / [segmented_bar.cppm](../src/ui/segmented_bar.cppm) | 主页主机列表与搜索。已保存、最近连接和系统 SSH 共用按内容定高的 `HomeHostCardItem`。`HomeScopeBar` 将主机计数加入标签。所有窗口和表单通过 `SegmentedBar` 向 SDK 传入文字或图文选项，统一应用局部动效 |
 | [src/ui/tool_windows.cppm](../src/ui/tool_windows.cppm)（`paniterm.ui.windows`） | 单实例非模态独立工具窗口注册与激活管理（`ToolWindowRegistry` / `ToolWindowRoot`） |
-| [src/ui/tab_bar.cppm](../src/ui/tab_bar.cppm)（`paniterm.ui.tabs`） | 紧凑图标+标题横向滚动多标签栏、状态着色、右键菜单、`+` 一键新建本地终端与工作区快捷键调度 |
+| [src/ui/tab_bar.cppm](../src/ui/tab_bar.cppm)（`paniterm.ui.tabs`） | `UnifiedTabStrip` 承载主页、快速切换与会话标签，`TitleBarTabs` 在横向滚动区内将空白交给系统处理拖动和双击。标签保留切换、关闭与右键菜单 |
 | [src/ui/sftp_panel.cppm](../src/ui/sftp_panel.cppm)（`paniterm.ui.sftp`） | SFTP 目录浏览、文件选择器上传/下载、拖拽上传、取消与进度队列（支持侧栏 `EndDrawer` 与全屏 SFTP 标签模式） |
 | [src/ui/keys_dialog.cppm](../src/ui/keys_dialog.cppm)（`paniterm.ui.keys`） | SSH 密钥与 `known_hosts` 管理模态弹窗（ECDSA P-256 生成、复制 `.pub`、选用私钥、移除主机指纹） |
 | [src/ui/tunnel_dialog.cppm](../src/ui/tunnel_dialog.cppm)（`paniterm.ui.tunnel_dialog`） | SSH 会话内端口转发管理（支持模态弹窗与单标签非模态独立窗口，`-L` 本地转发与 `-D` 动态 SOCKS5 启停与连接计数） |

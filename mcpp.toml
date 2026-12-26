@@ -17,6 +17,7 @@ huxerui.huxerui    = { version = "0.9.5", override = true, patches = [
     "patches/huxerui-resources.patch",
     "patches/huxerui-gtk-transform.patch",
     "patches/huxerui-segment-motion.patch",
+    "patches/huxerui-text-cursor.patch",
 ] }
 huxerui.terminal   = { git = "https://github.com/HuxerUI/Lib-Terminal.git", branch = "main", patches = ["patches/lib-terminal.patch"] }
 Lib-DeviceIO       = { git = "https://github.com/HuxerUI/Lib-DeviceIO.git", branch = "main" }

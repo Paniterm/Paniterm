@@ -44,7 +44,7 @@ Color WithColorAlpha(Color c, float alpha) noexcept {
 }
 
 // 表单和标签栏共享 SDK 的单轴滚动行为，按需构建的大列表单独使用 VirtualList
-export View ScrollPane(View content, Axis axis = Axis::Vertical) {
+export ScrollView ScrollPane(View content, Axis axis = Axis::Vertical) {
     return ScrollView(std::move(content))
         .ScrollAxis(axis)
         .With(

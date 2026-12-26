@@ -9,6 +9,7 @@ import paniterm.settings;
 import paniterm.ssh;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -244,13 +245,13 @@ View KeyManagerBody(
 
     return Column {
         Row {
-            SegmentedButton(
+            SegmentedBar(
                 std::vector<SegmentedButtonItem>{
                     SegmentedButtonItem(app::images::icon_key, app::strings::keys_tab_keys),
                     SegmentedButtonItem(app::images::icon_shield, app::strings::keys_tab_known_hosts),
                 },
-                static_cast<std::size_t>(active_tab))
-                .OnChanged([tab_index, reload_keys, reload_known_hosts](std::size_t idx) {
+                static_cast<std::size_t>(active_tab),
+                [tab_index, reload_keys, reload_known_hosts](std::size_t idx) {
                     tab_index = static_cast<int>(idx);
                     if (idx == 1) reload_known_hosts();
                     else reload_keys();

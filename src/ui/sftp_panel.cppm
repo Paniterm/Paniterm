@@ -12,6 +12,7 @@ import paniterm.ui.kit;
 import paniterm.ui.palette;
 import paniterm.ui.sftp_editor;
 import paniterm.ui.sftp_ops;
+import paniterm.ui.theme;
 
 using namespace huxerui;
 namespace pssh = paniterm::ssh;
@@ -274,6 +275,8 @@ export View SftpPanel(
     std::string initial_path = ".",
     std::function<void()> on_close = {}) {
     const ThemeSpec& theme = UseTheme();
+    const auto& field_style = UseEnvironment<TextFieldStyle>();
+    const auto& divider = UseEnvironment<DividerStyle>();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
     const PanitermPalette pal = BuildPanitermPalette(theme);
@@ -393,22 +396,24 @@ export View SftpPanel(
     const std::size_t parent_offset = has_parent_row ? std::size_t{1} : std::size_t{0};
     const std::size_t total_row_count = parent_offset + shared_entries->size();
 
-    auto build_virtual_row = [has_parent_row, parent_offset, shared_entries, shared_paths,
+    // 底边框画在行内，保持虚拟列表的行高和点击范围不变
+    const auto row_border = Border::Bottom(divider.color, divider.thickness);
+    auto build_virtual_row = [has_parent_row, parent_offset, shared_entries, shared_paths, row_border,
                               sftp, store, dialogs, picker, application, app_tasks, tasks, window, toast,
                               menu, ptr_state, list_focus, cur_path, select_all_visible, trigger_upload_picker,
                               colors, pal, fonts, dark, is_compact](std::size_t row_idx) -> View {
+        const TextStyle name_style{fonts.Ui(14.0F).WithWeight(FontWeight::Regular), colors.on_surface};
         if (has_parent_row && row_idx == 0U) {
             const bool parent_selected = store->selection.IsParentSelected();
             return Row {
                 Row {
                     GlyphIcon(app::images::icon_folder, 16.5F, colors.primary),
-                    Text("..")
-                        .Style({fonts.Mono(14.0F).WithWeight(FontWeight::Medium), colors.on_surface}),
+                    Text("..").Style(name_style),
                 }.With(Grow(2.5F), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
                 Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 84.0F}),
                 is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 96.0F})),
                 is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 132.0F})),
-                Spacer().With(Frame{.width = 88.0F}),
+                Spacer().With(Grow(0.0F), Frame{.width = 88.0F}),
             }
                 .With(
                     Frame{.height = 36.0F},
@@ -416,6 +421,7 @@ export View SftpPanel(
                     Spacing(10.0F),
                     CrossAlign(CrossAxisAlignment::Center),
                     Background(parent_selected ? pal.accent_soft : Color::Transparent()),
+                    row_border,
                     Indication{
                         .hover = IndicationLayer{
                             .fill = parent_selected
@@ -481,15 +487,13 @@ export View SftpPanel(
         const std::string perm_text = FormatPosixPermissions(entry.kind, entry.permissions);
         const std::string mtime_text = FormatRemoteMtime(entry.mtime);
 
-        // 文件图标与文件名文字均保持放大 2px 后的规格（图标 16.5px，文件名 14.0px）
         View name_cell = Row {
             GlyphIcon(
                 is_dir ? app::images::icon_folder : app::images::icon_file,
                 16.5F,
                 is_dir ? colors.primary : (is_link ? colors.on_tertiary_container : colors.on_surface_variant)),
             Text(entry.name)
-                .Style({fonts.Ui(14.0F).WithWeight(is_dir ? FontWeight::Medium : FontWeight::Regular),
-                        colors.on_surface})
+                .Style(name_style)
                 .LineLimit(1)
                 .With(Grow(1.0F)),
         }.With(Grow(2.5F), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center));
@@ -552,6 +556,7 @@ export View SftpPanel(
                 Spacing(10.0F),
                 CrossAlign(CrossAxisAlignment::Center),
                 Background(selected ? pal.accent_soft : Color::Transparent()),
+                row_border,
                 Indication{
                     .hover = IndicationLayer{
                         .fill = selected
@@ -913,7 +918,10 @@ export View SftpPanel(
         .Key("sftp_list_area");
 
     std::vector<View> panel_parts;
-    panel_parts.push_back(std::move(toolbar).Key("sftp_toolbar"));
+    panel_parts.push_back(Theme {
+        SftpToolbarTheme(field_style),
+        std::move(toolbar),
+    }.Key("sftp_toolbar"));
     panel_parts.push_back(Divider().Key("sftp_div_top"));
     if (!cur.error.empty()) {
         panel_parts.push_back(

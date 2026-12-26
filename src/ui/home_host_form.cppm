@@ -10,6 +10,7 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -222,10 +223,10 @@ export View HomeHostFormPanel(
             },
             app::strings::field_os_kind),
         FormSectionHeader(app::strings::session_section_auth),
-        SegmentedButton(
+        SegmentedBar(
             {app::strings::auth_auto, app::strings::auth_key, app::strings::auth_password},
-            auth_idx)
-            .OnChanged([form_state](std::size_t idx) {
+            auth_idx,
+            [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
                     if (idx == 1U) f.auth = pssh::AuthMethod::PublicKey;
                     else if (idx == 2U) f.auth = pssh::AuthMethod::Password;
