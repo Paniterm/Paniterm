@@ -108,6 +108,9 @@ AppSettings LoadAppSettings(const std::filesystem::path& path) {
     if (!doc.is_object()) {
         return out;
     }
+    if (doc.contains("ui_style") && doc["ui_style"] == "fluent") {
+        out.ui_style = UiStyle::Fluent;
+    }
     if (doc.contains("theme") && doc["theme"].is_string()) {
         out.theme = ParseTheme(doc["theme"].get<std::string>());
     }
@@ -158,6 +161,7 @@ bool SaveAppSettings(const AppSettings& settings, const std::filesystem::path& p
     const AppSettings clean = NormalizeAppSettings(settings);
     nlohmann::json root = nlohmann::json::object();
     root["version"] = 1;
+    root["ui_style"] = clean.ui_style == UiStyle::Fluent ? "fluent" : "huxer";
     root["theme"] = std::string(ThemeToString(clean.theme));
     root["language"] = clean.language;
     root["ui_font_family"] = clean.ui_font_family;

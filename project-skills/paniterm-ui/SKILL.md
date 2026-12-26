@@ -24,7 +24,7 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 ## 文案、主题与可访问性
 
 - 界面文案统一通过 `app::strings::*` 引用。`hrc` 按目录识别语言，默认英文放在 [strings/default.properties](../../resources/strings/default.properties)，中文放在 [strings-zh/zh.properties](../../resources/strings-zh/zh.properties)。新增键须中英同步并核对占位符。
-- 主窗口与工具窗口使用 SDK 默认 `HuxerTheme`，通过 `BuildPanitermThemeSpec` 应用字体。自绘控件从 `UseTheme()` 和 `UseEnvironment` 获取颜色与组件样式。
+- 主窗口与工具窗口统一使用 `PanitermWindowTheme`。界面风格 `ui_style` 与色彩模式 `theme` 独立。自绘控件从 `UseTheme()` 和 `UseEnvironment` 获取颜色与组件样式，需要区分风格时读取 `UseEnvironment<PanitermStyle>()`。终端局部主题与窗口共用 `BuildPanitermTheme`，保持完整的菜单与弹窗样式。
 - 优先使用 SDK 控件。跨页面的图标按钮、紧凑操作和图文下拉框复用 `ui_kit.cppm` 的 `IconActionButton`、`CompactToolButton`、`DropdownSelect`，分别由 `IconButton`、`Chip`、`Select` 处理交互。数字步进使用 `SpinBox`。
 - 图标放在 `resources/images/`，使用 `app::images` 的资源标识。装饰图标用 `GlyphIcon`，交互控件提供本地化标签。
 - 表单和标签栏通过 `ScrollPane` 使用单轴 `ScrollView`。需要按行构建的大列表（如 SFTP 文件区）使用 `VirtualList`。

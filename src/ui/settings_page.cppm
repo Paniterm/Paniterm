@@ -40,7 +40,8 @@ std::uint16_t ParsePort(std::string_view text, std::uint16_t fallback) {
     return value == 0 ? fallback : static_cast<std::uint16_t>(value);
 }
 
-void UpdateAndSave(
+// 立即应用设置，并向调用方报告持久化结果
+bool UpdateAndSave(
     State<ps::AppSettings> settings_state,
     std::function<void(ps::AppSettings&)> mutator) {
     ps::AppSettings next = settings_state.Get();
@@ -51,7 +52,11 @@ void UpdateAndSave(
     plog::ConfigureLogging(
         next.log_level,
         static_cast<std::uintmax_t>(next.log_max_file_mb) * 1024ULL * 1024ULL);
-    (void)ps::SaveAppSettings(next);
+    if (!ps::SaveAppSettings(next)) {
+        plog::LogError("settings", "Failed to save application settings");
+        return false;
+    }
+    return true;
 }
 
 struct UiFontPickerState {
@@ -272,6 +277,23 @@ export View SettingsDialogContent(
             : (cur.terminal_cursor_style == ps::TerminalCursorStyle::Underline ? 2U : 0U);
 
         std::vector<View> appearance_rows;
+        appearance_rows.push_back(SettingRow(
+            app::strings::settings_ui_style,
+            SegmentedBar(
+                {app::strings::ui_style_huxer, app::strings::ui_style_fluent},
+                cur.ui_style == ps::UiStyle::Fluent ? 1U : 0U,
+                [settings_state, toast](std::size_t idx) {
+                    const auto style = idx == 1U ? ps::UiStyle::Fluent : ps::UiStyle::Huxer;
+                    const bool saved = UpdateAndSave(settings_state, [style](ps::AppSettings& s) {
+                        s.ui_style = style;
+                    });
+                    if (!saved) {
+                        toast.Show(app::strings::toast_settings_save_failed);
+                    } else if (style == ps::UiStyle::Fluent) {
+                        toast.Show(app::strings::toast_fluent_pending);
+                    }
+                })
+                .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
         appearance_rows.push_back(SettingRow(
             app::strings::settings_color_mode,
             SegmentedBar(

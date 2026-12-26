@@ -343,7 +343,7 @@ View TerminalCanvasView(
 
     return Column {
         Theme {
-            TerminalThemeDefinition(theme),
+            TerminalThemeDefinition(UseEnvironment<PanitermStyle>(), theme),
             ht::Terminal(
                 session,
                 BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor),

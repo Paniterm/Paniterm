@@ -802,29 +802,10 @@ View Workspace(State<ps::AppSettings> settings_state) {
 
 } // namespace
 
+// 工作区和工具窗口共用同一份设置，切换主题时保留会话状态
 export View App() {
     const State<ps::AppSettings> settings = UseState(ps::LoadAppSettings());
-    const ps::AppSettings& current = settings;
-    const ThemeBrightness brightness =
-        current.theme == ps::ThemePreference::Dark
-            ? ThemeBrightness::Dark
-            : (current.theme == ps::ThemePreference::Light
-                   ? ThemeBrightness::Light
-                   : UseSystemThemeBrightness());
-
-    const pui::PanitermFonts fonts = pui::ResolvePanitermFonts(current);
-    Environment env;
-    env.Set(fonts);
-    if (!current.language.empty()) {
-        env.Set(Locale::FromLanguageTag(current.language));
-    }
-
-    return ProvideEnvironment(
-        std::move(env),
-        HuxerTheme {
-            pui::BuildPanitermThemeSpec(brightness, fonts),
-            Workspace(settings),
-        });
+    return pui::PanitermWindowTheme(settings, Workspace(settings));
 }
 
 const Application application{

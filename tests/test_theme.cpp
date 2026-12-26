@@ -2,6 +2,7 @@ import std;
 import mcpplibs.mtest;
 import huxerui;
 import huxerui.terminal;
+import paniterm.settings;
 import paniterm.ui.palette;
 import paniterm.ui.segmented_bar;
 import paniterm.ui.tabs;
@@ -9,6 +10,7 @@ import paniterm.ui.theme;
 
 using namespace mcpplibs::mtest;
 namespace ui = paniterm::ui;
+namespace ps = paniterm::session;
 namespace hui = huxerui;
 
 namespace {
@@ -115,6 +117,51 @@ UTest theme_defaults{"Light and dark windows use Huxer Design with the configure
         expect(palette.text_muted == theme.colors.on_surface_variant);
         expect(palette.accent_soft == theme.colors.primary_container);
     }
+}};
+
+UTest live_style{"Changing UI style keeps the mounted content and terminal color mode", [] {
+    hui::State<ps::AppSettings> settings;
+    hui::State<int> draft;
+    ps::UiStyle window_style = ps::UiStyle::Huxer;
+    ps::UiStyle terminal_style = ps::UiStyle::Huxer;
+    hui::ThemeBrightness brightness = hui::ThemeBrightness::Light;
+    ControlWindow window;
+    window.Start([&]() -> hui::View {
+        settings = hui::UseState(ps::AppSettings{
+            .theme = ps::ThemePreference::Dark,
+            .ui_font_family = "Test UI",
+            .terminal_font_family = "Test Mono",
+        });
+        return ui::PanitermWindowTheme(settings, hui::Scope([&]() -> hui::View {
+            draft = hui::UseState(0);
+            const auto style = hui::UseEnvironment<ui::PanitermStyle>();
+            window_style = style.value;
+            return hui::Theme {
+                ui::TerminalThemeDefinition(style, hui::UseTheme()),
+                hui::Scope([&]() -> hui::View {
+                    terminal_style = hui::UseEnvironment<ui::PanitermStyle>().value;
+                    brightness = hui::UseTheme().brightness;
+                    expect(hui::UseTheme().interactions.focus_ring.width == 0.0F);
+                    return hui::Spacer();
+                }),
+            };
+        }));
+    }, {.viewport = {480.0F, 240.0F}});
+    (void)window.BuildFrame();
+    expect(brightness == hui::ThemeBrightness::Dark);
+    draft = 42;
+    settings.Update([](ps::AppSettings& value) { value.ui_style = ps::UiStyle::Fluent; });
+    (void)window.BuildFrame();
+    expect(window_style == ps::UiStyle::Fluent);
+    expect(terminal_style == ps::UiStyle::Fluent);
+    expect(brightness == hui::ThemeBrightness::Dark);
+    expect(draft.Get() == 42);
+
+    settings.Update([](ps::AppSettings& value) { value.theme = ps::ThemePreference::Light; });
+    (void)window.BuildFrame();
+    expect(brightness == hui::ThemeBrightness::Light);
+    expect(terminal_style == ps::UiStyle::Fluent);
+    expect(draft.Get() == 42);
 }};
 
 UTest segment_motion{"Segment selection accelerates and decelerates symmetrically", [] {
