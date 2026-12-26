@@ -10,6 +10,7 @@ import paniterm.ui.icons;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
 import paniterm.ui.sftp_ops;
+import paniterm.ui.theme;
 
 using namespace huxerui;
 namespace pssh = paniterm::ssh;
@@ -70,8 +71,7 @@ View SftpTextEditorDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TaskScope dialog_tasks = UseTaskScope();
     const TaskScope app_tasks = UseApplicationTaskScope();
     const ToastHandle toast = UseToast();
@@ -154,13 +154,7 @@ View SftpTextEditorDialogContent(
         });
     };
 
-    TextFieldStyle editor_tf_style = UseEnvironment<TextFieldStyle>();
-    editor_tf_style.variant = TextFieldVariant::Outlined;
-    editor_tf_style.text_style = TextStyle{fonts.Mono(12.5F), colors.on_surface};
-    editor_tf_style.padding = EdgeInsets::Symmetric(12.0F, 10.0F);
-    editor_tf_style.outlined.background = dark ? pal.input_bg : pal.panel_bg;
-    ThemeDefinition editor_tf_theme;
-    editor_tf_theme.Set(std::move(editor_tf_style));
+    const auto& field_style = UseEnvironment<TextFieldStyle>();
 
     View header_extra = modified
         ? ProtocolBadge(
@@ -196,9 +190,8 @@ View SftpTextEditorDialogContent(
 
     body_parts.push_back(
         Theme {
-            std::move(editor_tf_theme),
+            MonospaceEditorTheme(field_style, fonts.Mono(theme.typography.body_medium)),
             TextField(cur.value)
-                .Variant(TextFieldVariant::Outlined)
                 .LineLimits(TextFieldLineLimits::MultiLine(15, 15))
                 .OnChanged([state](const TextEditingValue& next) {
                     state.Update([&next](SftpTextEditorState& s) {
@@ -208,7 +201,7 @@ View SftpTextEditorDialogContent(
         });
 
     return DialogScaffold(
-        DialogHeader(StringVariant(entry.name), close_dialog, std::move(header_extra), IconGlyph::File),
+        DialogHeader(StringVariant(entry.name), close_dialog, std::move(header_extra), app::images::icon_file),
         Column(std::move(body_parts))
             .With(
                 Spacing(10.0F),

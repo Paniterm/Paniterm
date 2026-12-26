@@ -28,7 +28,7 @@ View KeyManagerBody(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ApplicationHandle application = UseApplication();
     const DialogHandle dialogs = UseDialog();
     const TaskScope tasks = UseTaskScope();
@@ -105,7 +105,7 @@ View KeyManagerBody(
 
                 list_rows.push_back(Column {
                     Row {
-                        GlyphIcon(IconGlyph::Key, 14.5F, entry.has_private ? colors.primary : colors.on_surface_variant),
+                        GlyphIcon(app::images::icon_key, 14.5F, entry.has_private ? colors.primary : colors.on_surface_variant),
                         Text(entry.name)
                             .Style({fonts.Ui(13.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                             .With(Grow(1.0F)),
@@ -137,7 +137,7 @@ View KeyManagerBody(
                 const std::string detail_text = kh.key_type + "  " +
                     (kh.sha256_fingerprint.empty() ? kh.key_prefix : kh.sha256_fingerprint);
                 list_rows.push_back(Row {
-                    GlyphIcon(IconGlyph::Shield, 15.0F, colors.primary),
+                    GlyphIcon(app::images::icon_shield, 15.0F, colors.primary),
                     Column {
                         Text(kh.host_pattern)
                             .Style({fonts.Ui(13.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
@@ -147,7 +147,7 @@ View KeyManagerBody(
                             .LineLimit(1),
                     }.With(Grow(1.0F), Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
                     IconActionButton(
-                        IconGlyph::Delete,
+                        app::images::icon_delete,
                         app::strings::known_hosts_remove,
                         [dialogs, tasks, reload_known_hosts, toast, on_known_hosts_changed,
                          pattern = kh.host_pattern,
@@ -195,11 +195,9 @@ View KeyManagerBody(
     if (active_tab == 0) {
         View filename_field = TextField(filename_input.Get())
             .Placeholder(app::strings::keys_filename)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([filename_input](const TextEditingValue& v) { filename_input = v; });
         View comment_field = TextField(comment_input.Get())
             .Placeholder(app::strings::keys_comment)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([comment_input](const TextEditingValue& v) { comment_input = v; });
         View generate_btn = ActionButton(
             app::strings::keys_generate_btn,
@@ -246,20 +244,20 @@ View KeyManagerBody(
 
     return Column {
         Row {
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.icon = IconGlyph::Key, .label = app::strings::keys_tab_keys},
-                    {.icon = IconGlyph::Shield, .label = app::strings::keys_tab_known_hosts},
+            SegmentedButton(
+                std::vector<SegmentedButtonItem>{
+                    SegmentedButtonItem(app::images::icon_key, app::strings::keys_tab_keys),
+                    SegmentedButtonItem(app::images::icon_shield, app::strings::keys_tab_known_hosts),
                 },
-                static_cast<std::size_t>(active_tab),
-                [tab_index, reload_keys, reload_known_hosts](std::size_t idx) {
+                static_cast<std::size_t>(active_tab))
+                .OnChanged([tab_index, reload_keys, reload_known_hosts](std::size_t idx) {
                     tab_index = static_cast<int>(idx);
                     if (idx == 1) reload_known_hosts();
                     else reload_keys();
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::discover_refresh,
                 [active_tab, reload_keys, reload_known_hosts] {
                     if (active_tab == 1) reload_known_hosts();
@@ -269,8 +267,7 @@ View KeyManagerBody(
         }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
         generate_block,
         ScrollPane(
-            Column(std::move(list_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            360.0F)
+            Column(std::move(list_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F)),
     }.With(
         Grow(1.0F),
@@ -288,7 +285,7 @@ export void ShowKeyManagerDialog(
         [on_select_private_key = std::move(on_select_private_key),
          on_known_hosts_changed = std::move(on_known_hosts_changed)](DialogContext ctx) -> View {
             return DialogScaffold(
-                DialogHeader(app::strings::keys_title, [ctx] { (void)ctx.Dismiss(); }, {}, IconGlyph::Key),
+                DialogHeader(app::strings::keys_title, [ctx] { (void)ctx.Dismiss(); }, {}, app::images::icon_key),
                 KeyManagerBody(
                     [ctx] { (void)ctx.Dismiss(); },
                     on_select_private_key,

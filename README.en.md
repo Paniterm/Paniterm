@@ -28,7 +28,9 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 ## Stack
 
 - Build & dependencies: [mcpp](https://github.com/mcpp-community/mcpp) (modular C++23 build graph)
-- UI & terminal widget: `huxerui.huxerui` (`0.5.5`) + `huxerui.terminal` (`0.1.0`)
+- The UI uses the built-in Huxer Design theme from `huxerui.huxerui` (`0.9.5`). It can follow the system theme or stay in light or dark mode.
+- Linux builds include a [GTK compatibility patch](patches/huxerui-gtk-transform.patch) for SVG icons and scrolling content with the Cairo renderer.
+- The terminal and device I/O use `huxerui.terminal` (`0.1.0`) and `Lib-DeviceIO` (`0.1.0`). [mcpp.lock](mcpp.lock) pins both Git commits.
 - SSH protocol stack: `compat.libssh2` (`1.11.1`, in-graph source build with `compat.mbedtls`) + `chriskohlhoff.asio`
 
 ## Build & Test

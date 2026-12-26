@@ -50,7 +50,7 @@ struct WslDialogDraft {
 
 [[huxerui::composable]]
 View PopupMenuRow(
-    IconGlyph icon,
+    ImageResource icon,
     std::string title,
     std::function<void()> on_click,
     std::optional<std::string> trailing_badge = std::nullopt,
@@ -59,7 +59,7 @@ View PopupMenuRow(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const Color ic = icon_color.value_or(colors.on_surface_variant);
 
     std::vector<View> items;
@@ -74,33 +74,15 @@ View PopupMenuRow(
         items.push_back(ProtocolBadge(*trailing_badge, pal.accent_text, pal.accent_soft));
     }
 
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
+    const MenuStyle& menu = UseEnvironment<MenuStyle>();
     return Row(std::move(items))
         .With(
-            Frame{.min_height = 34.0F},
-            Padding(EdgeInsets::Symmetric(11.0F, 6.0F)),
-            Spacing(8.0F),
+            Frame{.min_height = menu.minimum_item_height},
+            Padding(menu.item_padding),
+            Spacing(menu.item_content_spacing),
             CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(8.0F),
-            Indication{
-                .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{8.0F}},
-                .hover = IndicationLayer{
-                    .fill = LocalLaunchAlpha(colors.primary, dark ? 0.18F : 0.11F),
-                    .border = Border{LocalLaunchAlpha(colors.primary, dark ? 0.34F : 0.24F), 1.0F},
-                    .corner_radii = CornerRadii{8.0F},
-                    .placement = IndicationPlacement::BehindContent,
-                    .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                    .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-                },
-                .press = IndicationLayer{
-                    .fill = LocalLaunchAlpha(colors.primary, dark ? 0.28F : 0.18F),
-                    .border = Border{LocalLaunchAlpha(colors.primary, dark ? 0.48F : 0.34F), 1.0F},
-                    .corner_radii = CornerRadii{8.0F},
-                    .placement = IndicationPlacement::BehindContent,
-                    .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                    .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-                },
-            },
+            CornerRadius(menu.item_corner_radii),
+            menu.item_indication,
             Focusable(true),
             Semantics{.role = SemanticRole::Button, .label = std::move(title)})
         .OnClick(std::move(on_click));
@@ -118,8 +100,8 @@ View LocalTerminalPopupContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
+    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const MenuStyle& menu = UseEnvironment<MenuStyle>();
     const std::string default_tag = UseString(app::strings::local_menu_default);
     const std::string container_label = UseString(app::strings::local_menu_container);
     const std::string serial_label = UseString(app::strings::local_menu_serial);
@@ -135,7 +117,7 @@ View LocalTerminalPopupContent(
 
     if (shells.empty()) {
         rows.push_back(PopupMenuRow(
-            IconGlyph::Terminal,
+            app::images::icon_terminal,
             UseString(app::strings::action_local_shell),
             [ctx, on_open_shell] {
                 (void)ctx.Dismiss();
@@ -149,7 +131,7 @@ View LocalTerminalPopupContent(
             const std::string display = mcpplibs::os::is_windows ? shell.name : shell.path;
             rows.push_back(
                 PopupMenuRow(
-                    IconGlyph::Terminal,
+                    app::images::icon_terminal,
                     display,
                     [ctx, on_open_shell, p = shell.path] {
                         (void)ctx.Dismiss();
@@ -165,7 +147,7 @@ View LocalTerminalPopupContent(
     rows.push_back(Divider());
     rows.push_back(
         PopupMenuRow(
-            IconGlyph::Container,
+            app::images::icon_container,
             container_label,
             [ctx, on_open_container] {
                 (void)ctx.Dismiss();
@@ -173,11 +155,11 @@ View LocalTerminalPopupContent(
             },
             std::nullopt,
             false,
-            pal.accent_cyan)
+            colors.on_tertiary_container)
             .Key("local_container"));
     rows.push_back(
         PopupMenuRow(
-            IconGlyph::Serial,
+            app::images::icon_serial,
             serial_label,
             [ctx, on_open_serial] {
                 (void)ctx.Dismiss();
@@ -191,7 +173,7 @@ View LocalTerminalPopupContent(
         if (on_open_wsl) {
             rows.push_back(
                 PopupMenuRow(
-                    IconGlyph::Terminal,
+                    app::images::icon_terminal,
                     wsl_label,
                     [ctx, on_open_wsl] {
                         (void)ctx.Dismiss();
@@ -207,7 +189,7 @@ View LocalTerminalPopupContent(
         rows.push_back(Divider());
         rows.push_back(
             PopupMenuRow(
-                IconGlyph::Network,
+                app::images::icon_network,
                 other_label,
                 [ctx, on_open_other_protocol] {
                     (void)ctx.Dismiss();
@@ -218,13 +200,10 @@ View LocalTerminalPopupContent(
 
     return Column(std::move(rows)).With(
         Frame{.min_width = 236.0F, .max_width = 300.0F},
-        Padding(EdgeInsets::All(5.0F)),
+        Padding(menu.content_padding),
         Spacing(2.0F),
         CrossAlign(CrossAxisAlignment::Stretch),
-        CornerRadius(theme.shapes.medium),
-        Background(dark ? colors.surface_container_high : Color::White()),
-        Border{pal.border_default, 1.0F},
-        Shadow{Color::Rgb(0, 0, 0, dark ? 0.52F : 0.16F), {0.0F, 8.0F}, 24.0F, 0.0F},
+        menu.surface,
         ClipChildren());
 }
 
@@ -235,7 +214,7 @@ View SerialTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TaskScope tasks = UseTaskScope();
     const auto serial_svc = UseService<huxerui::deviceio::Serial>();
 
@@ -355,7 +334,6 @@ View SerialTerminalDialogContent(
         Row {
             TextField(draft.port_name)
                 .Placeholder(app::strings::field_serial_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](SerialDialogDraft& d) {
                         d.port_name = v;
@@ -365,7 +343,7 @@ View SerialTerminalDialogContent(
                 .OnSubmitted(submit)
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::serial_refresh_ports,
                 refresh_ports,
                 IconButtonSize::Field),
@@ -384,8 +362,7 @@ View SerialTerminalDialogContent(
                 if (idx >= kBaudRates.size()) return;
                 draft_state.Update([b = kBaudRates[idx]](SerialDialogDraft& d) { d.baud_rate = b; });
             },
-            app::strings::field_serial_baud,
-            240.0F),
+            app::strings::field_serial_baud),
         Row {
             Column {
                 FormFieldLabel(app::strings::field_serial_databits),
@@ -396,8 +373,7 @@ View SerialTerminalDialogContent(
                         if (idx >= kDataBits.size()) return;
                         draft_state.Update([db = kDataBits[idx]](SerialDialogDraft& d) { d.data_bits = db; });
                     },
-                    app::strings::field_serial_databits,
-                    140.0F),
+                    app::strings::field_serial_databits),
             }.With(Grow(1.0F), Spacing(4.0F), CrossAlign(CrossAxisAlignment::Stretch)),
             Column {
                 FormFieldLabel(app::strings::field_serial_stopbits),
@@ -409,8 +385,7 @@ View SerialTerminalDialogContent(
                             d.stop_bits = idx == 1U ? pt::SerialStopBits::Two : pt::SerialStopBits::One;
                         });
                     },
-                    app::strings::field_serial_stopbits,
-                    140.0F),
+                    app::strings::field_serial_stopbits),
             }.With(Grow(1.0F), Spacing(4.0F), CrossAlign(CrossAxisAlignment::Stretch)),
         }.With(Spacing(10.0F)),
         FormFieldLabel(app::strings::field_serial_parity),
@@ -424,8 +399,7 @@ View SerialTerminalDialogContent(
                     else d.parity = pt::SerialParity::None;
                 });
             },
-            app::strings::field_serial_parity,
-            240.0F),
+            app::strings::field_serial_parity),
         Row {
             Row {
                 Switch(draft.local_echo).OnChanged([draft_state](bool on) {
@@ -453,7 +427,7 @@ View SerialTerminalDialogContent(
             app::strings::serial_dialog_title,
             [ctx] { (void)ctx.Dismiss(); },
             {},
-            IconGlyph::Serial),
+            app::images::icon_serial),
         std::move(body),
         DialogActionsBar({
             ActionButton(app::strings::action_cancel, [ctx] { (void)ctx.Dismiss(); }, ActionTone::Ghost),
@@ -469,7 +443,7 @@ View ContainerTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TaskScope tasks = UseTaskScope();
 
     const State<ContainerDialogDraft> draft_state = UseState(ContainerDialogDraft{});
@@ -515,14 +489,14 @@ View ContainerTerminalDialogContent(
         const std::string meta = info.image + (info.status.empty() ? std::string{} : ("  ·  " + info.status));
         container_rows.push_back(
             Row {
-                GlyphIcon(IconGlyph::Container, 15.0F, pal.accent_cyan),
+                GlyphIcon(app::images::icon_container, 15.0F, colors.on_tertiary_container),
                 Column {
                     Row {
                         Text(info.name)
                             .Style({fonts.Ui(12.5F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                             .LineLimit(1)
                             .With(Grow(1.0F)),
-                        ProtocolBadge(rt_label, pal.accent_cyan, LocalLaunchAlpha(pal.accent_cyan, 0.14F)),
+                        ProtocolBadge(rt_label, colors.on_tertiary_container, LocalLaunchAlpha(colors.on_tertiary_container, 0.14F)),
                     }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
                     Text(meta)
                         .Style({fonts.Mono(11.0F), pal.text_muted})
@@ -559,28 +533,24 @@ View ContainerTerminalDialogContent(
 
     View body = Column {
         Row {
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.label = "Docker"},
-                    {.label = "Podman"},
-                },
-                draft.runtime == pt::ContainerRuntime::Podman ? 1U : 0U,
-                [draft_state](std::size_t idx) {
+            SegmentedButton(
+                {"Docker", "Podman"},
+                draft.runtime == pt::ContainerRuntime::Podman ? 1U : 0U)
+                .OnChanged([draft_state](std::size_t idx) {
                     draft_state.Update([idx](ContainerDialogDraft& d) {
                         d.runtime = idx == 1U ? pt::ContainerRuntime::Podman : pt::ContainerRuntime::Docker;
                     });
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::discover_refresh,
                 refresh,
                 IconButtonSize::Field),
         }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
         !container_rows.empty()
             ? ScrollPane(
-                  Column(std::move(container_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-                  180.0F)
+                  Column(std::move(container_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)))
                   .With(Frame{.height = 176.0F})
             : View(Text(loading.Get() ? app::strings::status_opening : app::strings::no_containers)
                        .Style({fonts.Ui(12.0F), pal.text_muted})
@@ -588,7 +558,6 @@ View ContainerTerminalDialogContent(
         FormFieldLabel(app::strings::field_container_name),
         TextField(draft.container_name)
             .Placeholder(app::strings::field_container_name)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([draft_state](const TextEditingValue& v) {
                 draft_state.Update([v](ContainerDialogDraft& d) {
                     d.container_name = v;
@@ -599,7 +568,6 @@ View ContainerTerminalDialogContent(
         FormFieldLabel(app::strings::field_container_shell),
         TextField(draft.shell)
             .Placeholder(app::strings::field_container_shell)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([draft_state](const TextEditingValue& v) {
                 draft_state.Update([v](ContainerDialogDraft& d) { d.shell = v; });
             })
@@ -615,7 +583,7 @@ View ContainerTerminalDialogContent(
             app::strings::container_dialog_title,
             [ctx] { (void)ctx.Dismiss(); },
             {},
-            IconGlyph::Container),
+            app::images::icon_container),
         std::move(body),
         DialogActionsBar({
             ActionButton(app::strings::action_cancel, [ctx] { (void)ctx.Dismiss(); }, ActionTone::Ghost),
@@ -631,7 +599,7 @@ View WslTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TaskScope tasks = UseTaskScope();
 
     const State<WslDialogDraft> draft_state = UseState(WslDialogDraft{});
@@ -675,7 +643,7 @@ View WslTerminalDialogContent(
     };
 
     return DialogScaffold(
-        DialogHeader(app::strings::wsl_dialog_title, [ctx] { (void)ctx.Dismiss(); }, {}, IconGlyph::Terminal),
+        DialogHeader(app::strings::wsl_dialog_title, [ctx] { (void)ctx.Dismiss(); }, {}, app::images::icon_terminal),
         Column {
             !chips.empty()
                 ? View(Flow(std::move(chips)).With(Spacing(6.0F)))
@@ -683,7 +651,6 @@ View WslTerminalDialogContent(
             FormFieldLabel(app::strings::field_wsl_distro),
             TextField(draft.distro)
                 .Placeholder(app::strings::field_wsl_distro)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](WslDialogDraft& s) {
                         s.distro = v;
@@ -694,7 +661,6 @@ View WslTerminalDialogContent(
             FormFieldLabel(app::strings::field_wsl_user),
             TextField(draft.login_account)
                 .Placeholder(app::strings::field_wsl_user)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](WslDialogDraft& s) { s.login_account = v; });
                 })

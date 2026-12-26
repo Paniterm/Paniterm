@@ -134,7 +134,7 @@ View Workspace(State<ps::AppSettings> settings_state) {
     const ThemeSpec& theme = UseTheme();
     const pui::PanitermFonts& fonts = UseEnvironment<pui::PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const pui::PanitermPalette pal = pui::BuildPanitermPalette(theme.brightness);
+    const pui::PanitermPalette pal = pui::BuildPanitermPalette(theme);
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
     const ps::AppSettings& settings = settings_state;
@@ -704,8 +704,11 @@ View Workspace(State<ps::AppSettings> settings_state) {
             .Key("session_workspace");
     }
 
+    DrawerStyle drawer = UseEnvironment<DrawerStyle>();
+    drawer.preferred_width = viewport == ViewportClass::Expanded ? 320.0F : 280.0F;
+    drawer.minimum_content_width = 340.0F;
     Environment drawer_env;
-    drawer_env.Set(pui::BuildPanitermDrawerStyle(theme, viewport));
+    drawer_env.Set(std::move(drawer));
 
     const bool is_dark = theme.brightness == ThemeBrightness::Dark;
     View brand_anchor = Row {
@@ -727,18 +730,18 @@ View Workspace(State<ps::AppSettings> settings_state) {
 
     View global_right_tools = Row {
         pui::ToolbarActionButton(
-            pui::IconGlyph::Terminal,
+            app::images::icon_terminal,
             app::strings::action_local_shell,
             [show_local_menu_at, title_local_anchor] { show_local_menu_at(title_local_anchor); })
             .With(title_local_anchor)
             .Key("title_local_menu"),
         pui::ToolbarActionButton(
-            pui::IconGlyph::Key,
+            app::images::icon_key,
             app::strings::action_keys,
             open_keys_dialog)
             .Key("title_keys"),
         pui::ToolbarActionButton(
-            is_dark ? pui::IconGlyph::Sun : pui::IconGlyph::Moon,
+            is_dark ? app::images::icon_sun : app::images::icon_moon,
             app::strings::action_toggle_theme,
             [settings_state, is_dark] {
                 ps::AppSettings next = settings_state.Get();
@@ -749,7 +752,7 @@ View Workspace(State<ps::AppSettings> settings_state) {
             })
             .Key("title_theme_toggle"),
         pui::ToolbarActionButton(
-            pui::IconGlyph::Settings,
+            app::images::icon_settings,
             app::strings::action_settings,
             open_settings_dialog)
             .Key("title_settings"),
@@ -818,9 +821,9 @@ export View App() {
 
     return ProvideEnvironment(
         std::move(env),
-        Theme {
-            pui::BuildPanitermThemeDefinition(brightness, fonts),
-            Workspace(settings),
+        HuxerTheme {
+            pui::BuildPanitermThemeSpec(brightness, fonts),
+            pui::WithSegmentedButtonMotion(Workspace(settings)),
         });
 }
 

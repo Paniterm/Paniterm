@@ -21,7 +21,7 @@ diff --git a/src/view.cpp b/src/view.cpp
  };
  
  class Surface::Extension final : public NodeExtension, public TextSelectionClient {
-@@ -701,15 +702,24 @@
+@@ -747,15 +748,24 @@
      if (!clipboard) return;
      std::weak_ptr<Input> weak = input_;
      const auto dialog = EffectiveDialog();
@@ -48,7 +48,7 @@ diff --git a/src/view.cpp b/src/view.cpp
        const auto end = std::ranges::upper_bound(*clusters, std::size_t{4096}, {}, &detail::Cluster::end);
        const auto preview = end == clusters->begin() ? std::string{} : text.substr(0, std::prev(end)->end);
        dialog->Show("Paste multiple lines?", preview, "Paste", "Cancel", [weak, text = std::move(text)] {
-@@ -958,14 +968,14 @@
+@@ -1005,14 +1015,14 @@
    }
    model->CheckThread();
    if (options.auto_focus && !options.handle) {
@@ -65,7 +65,7 @@ diff --git a/src/view.cpp b/src/view.cpp
      });
    }
  
-@@ -983,7 +993,7 @@
+@@ -1030,7 +1040,7 @@
    })
        .With(Focusable{}, Padding(10.0F),
              Surface{model, style.font, style.line_height_scale, std::nullopt, options.handle, options.auto_focus,

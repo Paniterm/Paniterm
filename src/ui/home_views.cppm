@@ -29,63 +29,7 @@ export std::string HomeHostTitle(const ps::SavedHost& h) {
     return h.id;
 }
 
-[[huxerui::composable]]
-export View HomeScopePill(
-    IconGlyph icon,
-    StringResource label,
-    bool active,
-    std::function<void()> on_click,
-    std::optional<std::size_t> badge_count = std::nullopt) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const std::string label_str = UseString(label);
-    const Color fg = active ? colors.on_surface : colors.on_surface_variant;
-
-    std::vector<View> parts;
-    parts.push_back(GlyphIcon(icon, 13.5F, active ? colors.primary : colors.on_surface_variant));
-    parts.push_back(
-        Text(label)
-            .Style({fonts.Ui(12.5F).WithWeight(active ? FontWeight::SemiBold : FontWeight::Medium), fg})
-            .LineLimit(1));
-    if (badge_count.has_value() && *badge_count > 0) {
-        parts.push_back(
-            Text(std::to_string(*badge_count))
-                .Style({fonts.Mono(10.5F), active ? pal.accent_text : pal.text_muted})
-                .With(Padding(EdgeInsets::Symmetric(5.0F, 1.0F)),
-                      CornerRadius(4.0F),
-                      Background(active ? pal.accent_soft : HomeViewAlpha(colors.on_surface, 0.06F))));
-    }
-    return Row(std::move(parts))
-        .With(
-            Frame{.height = 28.0F},
-            Padding(EdgeInsets::Symmetric(10.0F, 0.0F)),
-            Spacing(6.0F),
-            CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(6.0F),
-            Background(active ? colors.surface_container_high : Color::Transparent()),
-            Border{active ? pal.border_default : Color::Transparent(), active ? 1.0F : 0.0F},
-            Indication{
-                .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.0F}},
-                .hover = IndicationLayer{
-                    .fill = active ? Color::Transparent() : HomeViewAlpha(colors.on_surface, 0.06F),
-                    .placement = IndicationPlacement::BehindContent,
-                    .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                    .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-                },
-                .press = IndicationLayer{
-                    .fill = HomeViewAlpha(colors.on_surface, 0.11F),
-                    .placement = IndicationPlacement::BehindContent,
-                    .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                    .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-                },
-            },
-            Focusable(true),
-            Semantics{.role = SemanticRole::Tab, .label = label_str, .selected = active})
-        .OnClick(std::move(on_click));
-}
-
+// 分组标题保留展开状态、主机数量与整行点击区域
 [[huxerui::composable]]
 export View HomeGroupHeaderRow(
     std::string group_label,
@@ -95,10 +39,10 @@ export View HomeGroupHeaderRow(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     return Row {
-        GlyphIcon(collapsed ? IconGlyph::ChevronRight : IconGlyph::ChevronDown, 13.0F, pal.text_muted),
-        GlyphIcon(IconGlyph::Folder, 13.5F, pal.text_muted),
+        GlyphIcon(collapsed ? app::images::icon_chevron_right : app::images::icon_chevron_down, 13.0F, pal.text_muted),
+        GlyphIcon(app::images::icon_folder, 13.5F, pal.text_muted),
         Text(std::move(group_label))
             .Style({fonts.Ui(12.5F).WithWeight(FontWeight::SemiBold), colors.on_surface_variant})
             .LineLimit(1),
@@ -138,7 +82,7 @@ export View HomeHostCardItem(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ViewHandle more_anchor = UseViewHandle();
     const bool is_connected = open_tab_id.has_value();
     const std::string title = HomeHostTitle(h);
@@ -181,9 +125,9 @@ export View HomeHostCardItem(
             }.With(Grow(1.0F), Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
             // 保持编辑与更多菜单按钮始终挂载，防止点击弹出菜单后卡片触发 Hover Leave 卸载 more_anchor 导致菜单瞬间关闭
             Row {
-                IconActionButton(IconGlyph::Edit, app::strings::action_edit, on_edit, IconButtonSize::Compact),
+                IconActionButton(app::images::icon_edit, app::strings::action_edit, on_edit, IconButtonSize::Compact),
                 IconActionButton(
-                    IconGlyph::More,
+                    app::images::icon_more,
                     app::strings::action_more,
                     [on_more_anchor, more_anchor] {
                         if (on_more_anchor) on_more_anchor(more_anchor);
@@ -201,7 +145,7 @@ export View HomeHostCardItem(
             LatencyBadge(rtt_ms, probing),
         }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
     }.With(
-        compact ? Frame{.min_height = 104.0F} : Frame{.width = 276.0F, .height = 106.0F},
+        compact ? Frame{} : Frame{.width = 276.0F},
         Padding(EdgeInsets::Symmetric(14.0F, 12.0F)),
         Spacing(10.0F),
         CrossAlign(CrossAxisAlignment::Stretch),
@@ -233,7 +177,7 @@ export View HomeHostCardItem(
 export View HomeHostListHeader() {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TextStyle hs{fonts.Ui(11.5F).WithWeight(FontWeight::Medium), pal.text_muted};
     return Row {
         Text(app::strings::col_name).Style(hs).LineLimit(1).With(Grow(2.2F)),
@@ -264,7 +208,7 @@ export View HomeHostListRow(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ViewHandle more_anchor = UseViewHandle();
     const bool is_connected = open_tab_id.has_value();
     const std::string title = HomeHostTitle(h);
@@ -305,9 +249,9 @@ export View HomeHostListRow(
                 on_primary_click,
                 std::nullopt,
                 is_connected),
-            IconActionButton(IconGlyph::Edit, app::strings::action_edit, on_edit, IconButtonSize::Compact),
+            IconActionButton(app::images::icon_edit, app::strings::action_edit, on_edit, IconButtonSize::Compact),
             IconActionButton(
-                IconGlyph::More,
+                app::images::icon_more,
                 app::strings::action_more,
                 [on_more_anchor, more_anchor] {
                     if (on_more_anchor) on_more_anchor(more_anchor);

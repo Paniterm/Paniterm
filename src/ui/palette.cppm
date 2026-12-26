@@ -19,7 +19,6 @@ export struct PanitermPalette {
     Color icon_well;
     Color border_subtle;
     Color border_default;
-    Color border_strong;
     Color text_muted;
     Color accent_soft;
     Color accent_border;
@@ -29,8 +28,6 @@ export struct PanitermPalette {
     Color warning;
     Color warning_container;
     Color danger_container;
-    Color accent_cyan;
-    Color accent_violet;
 };
 
 // 全应用统一字体配置：经由根 Environment 下发，确保常规界面、等宽数据与终端画布共享单一解析来源
@@ -75,53 +72,34 @@ export PanitermFonts ResolvePanitermFonts(const paniterm::session::AppSettings& 
     };
 }
 
-// Paniterm 视觉系统：Obsidian Graphite（深色中性石墨）与 Daylight Slate（浅色纯净纸面）
-export PanitermPalette BuildPanitermPalette(ThemeBrightness brightness) noexcept {
-    if (brightness == ThemeBrightness::Dark) {
-        return PanitermPalette{
-            .terminal_bg = Color::Rgb(12, 13, 16),
-            .chrome_bg = Color::Rgb(18, 20, 24),
-            .panel_bg = Color::Rgb(20, 23, 29),
-            .surface_hover = Color::Rgb(28, 33, 43),
-            .input_bg = Color::Rgb(15, 17, 22),
-            .icon_well = Color::Rgb(255, 255, 255, 0.045F),
-            .border_subtle = Color::Rgb(255, 255, 255, 0.072F),
-            .border_default = Color::Rgb(255, 255, 255, 0.12F),
-            .border_strong = Color::Rgb(255, 255, 255, 0.22F),
-            .text_muted = Color::Rgb(123, 133, 151),
-            .accent_soft = Color::Rgb(76, 141, 255, 0.14F),
-            .accent_border = Color::Rgb(76, 141, 255, 0.38F),
-            .accent_text = Color::Rgb(140, 182, 255),
-            .success = Color::Rgb(62, 207, 142),
-            .success_container = Color::Rgb(62, 207, 142, 0.12F),
-            .warning = Color::Rgb(229, 169, 60),
-            .warning_container = Color::Rgb(229, 169, 60, 0.13F),
-            .danger_container = Color::Rgb(239, 107, 120, 0.15F),
-            .accent_cyan = Color::Rgb(89, 206, 220),
-            .accent_violet = Color::Rgb(164, 138, 245),
-        };
-    }
+// 自绘控件使用当前 Huxer 主题的表面、描边和文字颜色，警告保留独立的琥珀色
+export PanitermPalette BuildPanitermPalette(const ThemeSpec& theme) noexcept {
+    const auto& colors = theme.colors;
+    const auto tinted = [](Color color, float opacity) {
+        color.alpha *= opacity;
+        return color;
+    };
+    const Color warning = theme.brightness == ThemeBrightness::Dark
+        ? Color::Rgb(229, 169, 60)
+        : Color::Rgb(160, 91, 8);
     return PanitermPalette{
-        .terminal_bg = Color::White(),
-        .chrome_bg = Color::Rgb(239, 241, 245),
-        .panel_bg = Color::Rgb(244, 246, 249),
-        .surface_hover = Color::Rgb(245, 247, 250),
-        .input_bg = Color::White(),
-        .icon_well = Color::Rgb(15, 23, 42, 0.04F),
-        .border_subtle = Color::Rgb(15, 23, 42, 0.085F),
-        .border_default = Color::Rgb(15, 23, 42, 0.14F),
-        .border_strong = Color::Rgb(15, 23, 42, 0.25F),
-        .text_muted = Color::Rgb(98, 109, 128),
-        .accent_soft = Color::Rgb(37, 99, 235, 0.10F),
-        .accent_border = Color::Rgb(37, 99, 235, 0.30F),
-        .accent_text = Color::Rgb(29, 78, 216),
-        .success = Color::Rgb(22, 134, 82),
-        .success_container = Color::Rgb(22, 134, 82, 0.10F),
-        .warning = Color::Rgb(180, 107, 11),
-        .warning_container = Color::Rgb(180, 107, 11, 0.10F),
-        .danger_container = Color::Rgb(220, 38, 38, 0.10F),
-        .accent_cyan = Color::Rgb(14, 116, 144),
-        .accent_violet = Color::Rgb(109, 74, 214),
+        .terminal_bg = colors.surface,
+        .chrome_bg = colors.surface,
+        .panel_bg = colors.surface_container_low,
+        .surface_hover = colors.surface_container,
+        .input_bg = colors.surface,
+        .icon_well = colors.secondary_container,
+        .border_subtle = tinted(colors.outline, 0.55F),
+        .border_default = colors.outline,
+        .text_muted = colors.on_surface_variant,
+        .accent_soft = colors.primary_container,
+        .accent_border = tinted(colors.primary, 0.4F),
+        .accent_text = colors.on_primary_container,
+        .success = colors.on_tertiary_container,
+        .success_container = colors.tertiary_container,
+        .warning = warning,
+        .warning_container = tinted(warning, 0.12F),
+        .danger_container = tinted(colors.error, 0.12F),
     };
 }
 

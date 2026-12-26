@@ -3,7 +3,7 @@
 ## 技术栈与依赖
 
 - 构建与包管理：`mcpp`（C++23 Modules），构建程序为 [build.mcpp](../build.mcpp)，包清单为 [mcpp.toml](../mcpp.toml)。
-- UI 与终端组件：`huxerui.huxerui`（`0.5.5`）+ `huxerui.terminal`（`0.1.0`）+ `Lib-DeviceIO`（`0.1.0`，git `main`），通过 `huxerui::terminal::Install` 与 `huxerui::deviceio::Install` 注册运行时。
+- UI、终端与设备通信使用 `huxerui.huxerui`（`0.9.5`）、`huxerui.terminal`（`0.1.0`）和 `Lib-DeviceIO`（`0.1.0`）。后两者的 Git 提交由 [mcpp.lock](../mcpp.lock) 锁定，运行时通过 `huxerui::terminal::Install` 与 `huxerui::deviceio::Install` 注册。
 - 网络与 SSH 协议：`compat.libssh2`（`1.11.1`，图内静态构建，关闭默认 `zlib` 特性以避免与 Linux GTK4 运行时 `libz.so.1` 符号重叠，后端 `compat.mbedtls`）与 `chriskohlhoff.asio`（`1.38.2`）。
 - 跨平台系统与数据工具：`mcpplibs.os`（`0.4.9`）、`nlohmann.json`（`3.12.0`）；单元测试使用 `mcpplibs.mtest`（`0.11.3`）。
 
@@ -21,14 +21,15 @@
 | [src/session/log.cppm](../src/session/log.cppm) / [log.cpp](../src/session/log.cpp)（`paniterm.log`） | 线程/跨进程安全文件日志系统：按本地日期切片（`logs/paniterm-YYYY-MM-DD.log`），单文件超限滚动与留存清理，`0600` 权限 |
 | [src/session/workspace.cppm](../src/session/workspace.cppm)（`paniterm.workspace`） | 多标签页会话列表（含纯 SFTP 与各类轻量传输会话）、连接态、SFTP/隧道句柄与批量关闭 |
 | [src/session/single_instance.cppm](../src/session/single_instance.cppm) / [single_instance.cpp](../src/session/single_instance.cpp)（`paniterm.single_instance`） | GUI 单例检测与窗口唤醒（`NDEBUG` 发布模式默认启用，Debug 构建或 `--debug` 允许运行多实例，OS 内核锁 + 本机唤醒端口） |
-| [src/ui/ui_kit.cppm](../src/ui/ui_kit.cppm)（`paniterm.ui.kit`） | 收束弹窗与表单基础原语（`DialogCard`/`DialogScaffold`/`ShowConfirmDialog`、`ActionButton`、`ToolbarActionButton`、设置行组件） |
+| [src/ui/ui_kit.cppm](../src/ui/ui_kit.cppm)（`paniterm.ui.kit`） | 用 SDK 的 `Button`、`IconButton`、`Chip`、`Select` 封装共用操作与图文下拉框，保留紧凑尺寸和危险操作提示。终端字号在设置页直接使用 `SpinBox` |
+| [src/ui/home_manager.cppm](../src/ui/home_manager.cppm) / [home_views.cppm](../src/ui/home_views.cppm) / [segmented_bar.cppm](../src/ui/segmented_bar.cppm) | 主页主机列表与搜索。已保存、最近连接和系统 SSH 共用按内容定高的 `HomeHostCardItem`。`HomeScopeBar` 把主机计数加入 SDK 分段选择器的选项标签 |
 | [src/ui/tool_windows.cppm](../src/ui/tool_windows.cppm)（`paniterm.ui.windows`） | 单实例非模态独立工具窗口注册与激活管理（`ToolWindowRegistry` / `ToolWindowRoot`） |
 | [src/ui/tab_bar.cppm](../src/ui/tab_bar.cppm)（`paniterm.ui.tabs`） | 紧凑图标+标题横向滚动多标签栏、状态着色、右键菜单、`+` 一键新建本地终端与工作区快捷键调度 |
 | [src/ui/sftp_panel.cppm](../src/ui/sftp_panel.cppm)（`paniterm.ui.sftp`） | SFTP 目录浏览、文件选择器上传/下载、拖拽上传、取消与进度队列（支持侧栏 `EndDrawer` 与全屏 SFTP 标签模式） |
 | [src/ui/keys_dialog.cppm](../src/ui/keys_dialog.cppm)（`paniterm.ui.keys`） | SSH 密钥与 `known_hosts` 管理模态弹窗（ECDSA P-256 生成、复制 `.pub`、选用私钥、移除主机指纹） |
 | [src/ui/tunnel_dialog.cppm](../src/ui/tunnel_dialog.cppm)（`paniterm.ui.tunnel_dialog`） | SSH 会话内端口转发管理（支持模态弹窗与单标签非模态独立窗口，`-L` 本地转发与 `-D` 动态 SOCKS5 启停与连接计数） |
 | [src/ui/connect_panel.cppm](../src/ui/connect_panel.cppm) / [session_dialog.cppm](../src/ui/session_dialog.cppm) / [session_launcher.cppm](../src/ui/session_launcher.cppm) | 左侧紧凑可拖拽会话列表（全协议筛选与分组、删除确认弹窗）、多协议新建/编辑模态弹窗与各类会话异步启动器（含本地终端注入 PATH 与 Console 内部兜底） |
-| [src/ui/palette.cppm](../src/ui/palette.cppm) / [icons.cppm](../src/ui/icons.cppm) / [theme.cppm](../src/ui/theme.cppm)（`paniterm.ui.palette` / `icons` / `theme`） | 扩展语义色板、跨平台终端 Nerd Font 字体解析链、矢量 `IconGlyph` 图标系统、统一浅/深色 `BuildPanitermThemeDefinition`、`TerminalStyle` 与 `DrawerStyle` |
+| [src/ui/palette.cppm](../src/ui/palette.cppm) / [icons.cppm](../src/ui/icons.cppm) / [theme.cppm](../src/ui/theme.cppm)（`paniterm.ui.palette` / `icons` / `theme`） | 主窗口与工具窗口使用 SDK 默认 `HuxerTheme`，`SegmentedButton` 用 `TweenSpec` 平滑切换。装饰图标由 SDK 加载 SVG 并按主题着色。终端沿用应用字体设置，ANSI 配色与选区由 `Lib-Terminal` 提供 |
 | [src/ui/settings_page.cppm](../src/ui/settings_page.cppm)（`paniterm.ui.settings`） | `Large` 双栏分类设置模态弹窗（外观/连接/日志/路径与快捷键，支持 `Compact` 自适应切换） |
 | [src/ui/app.cppm](../src/ui/app.cppm)（`app`） | `WindowChromeMode::Custom`（左上角会话/终端/密钥/隧道动作组 + 右上角设置齿轮）、桌面 `SplitLayout` 可调宽侧栏与紧凑模式 `DrawerLayout`、全屏 SFTP 视图、`SystemTrayHandle` 托盘控制与全局快捷键 |
 | [src/cli/cli.cppm](../src/cli/cli.cppm) / [cli_task_runner.cppm](../src/cli/cli_task_runner.cppm) / [cli_local.cpp](../src/cli/cli_local.cpp) / [cli_commands.cpp](../src/cli/cli_commands.cpp) / [cli_ssh_config.cpp](../src/cli/cli_ssh_config.cpp)（`paniterm.cli` / `paniterm.cli.runner`） | 无头 CLI 协程调度器与 AI 友好输出（`--json` 结构化结果与 schema、环境变量凭据、`help`/`version`/`host`/`discover`/`exec`/`sftp`/`send`/`tunnel`） |

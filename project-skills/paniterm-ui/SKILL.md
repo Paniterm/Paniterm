@@ -23,6 +23,11 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 
 ## 文案、主题与可访问性
 
-- 界面文案统一通过 `app::strings::*` 引用，源文件为 [default.properties](../../resources/strings/default.properties) 与 [zh.properties](../../resources/strings/zh.properties)；新增键须中英同步并核对占位符。
-- 终端字体默认 `Font::Monospace()`，前景色/背景色优先跟随 `UseTheme()`，仅在用户显式配置配色方案时覆写 `TerminalStyle`。
+- 界面文案统一通过 `app::strings::*` 引用。`hrc` 按目录识别语言，默认英文放在 [strings/default.properties](../../resources/strings/default.properties)，中文放在 [strings-zh/zh.properties](../../resources/strings-zh/zh.properties)。新增键须中英同步并核对占位符。
+- 主窗口与工具窗口使用 SDK 默认 `HuxerTheme`，通过 `BuildPanitermThemeSpec` 应用字体。自绘控件从 `UseTheme()` 和 `UseEnvironment` 获取颜色与组件样式。
+- 优先使用 SDK 控件。跨页面的图标按钮、紧凑操作和图文下拉框复用 `ui_kit.cppm` 的 `IconActionButton`、`CompactToolButton`、`DropdownSelect`，分别由 `IconButton`、`Chip`、`Select` 处理交互。数字步进使用 `SpinBox`。
+- 图标放在 `resources/images/`，使用 `app::images` 的资源标识。装饰图标用 `GlyphIcon`，交互控件提供本地化标签。
+- 表单和标签栏通过 `ScrollPane` 使用单轴 `ScrollView`。需要按行构建的大列表（如 SFTP 文件区）使用 `VirtualList`。
+- 分段选择使用 `SegmentedButton`，搜索框通过 `TextField::LeadingIcon` 添加资源图标。让控件按主题计算高度，避免外层固定高度裁剪文字。
+- 终端前景与背景跟随 `UseTheme()`，等宽字体和光标可见性使用应用设置。保留 `Lib-Terminal` 的默认 ANSI 配色与选区。
 - 切换标签或点击工具栏按钮后注意归还终端 `ViewHandle` 焦点，保持快捷键（复制/粘贴/中断/标签切换）可用。

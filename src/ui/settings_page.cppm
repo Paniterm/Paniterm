@@ -62,7 +62,7 @@ struct UiFontPickerState {
 
 [[huxerui::composable]]
 View CategoryNavItem(
-    IconGlyph icon,
+    ImageResource icon,
     StringResource label,
     bool selected,
     std::function<void()> on_select) {
@@ -109,7 +109,7 @@ View ShortcutItemRow(StringResource action_label, std::string keys) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     return Row {
         Text(action_label)
             .Style({fonts.Ui(13.0F), colors.on_surface})
@@ -147,7 +147,7 @@ View PathCopyRow(
                 .LineLimit(1),
         }.With(Grow(1.0F), Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
         IconActionButton(
-            IconGlyph::Copy,
+            app::images::icon_copy,
             app::strings::action_copy,
             [application, toast, utf8_path] {
                 if (auto cb = application.Clipboard()) {
@@ -174,7 +174,7 @@ export View SettingsDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
     const bool use_top_nav = viewport != ViewportClass::Expanded;
@@ -273,14 +273,14 @@ export View SettingsDialogContent(
         std::vector<View> appearance_rows;
         appearance_rows.push_back(SettingRow(
             app::strings::settings_color_mode,
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.icon = IconGlyph::Monitor, .label = app::strings::appearance_system},
-                    {.icon = IconGlyph::Sun, .label = app::strings::appearance_light},
-                    {.icon = IconGlyph::Moon, .label = app::strings::appearance_dark},
+            SegmentedButton(
+                std::vector<SegmentedButtonItem>{
+                    SegmentedButtonItem(app::images::icon_theme_system, app::strings::appearance_system),
+                    SegmentedButtonItem(app::images::icon_sun, app::strings::appearance_light),
+                    SegmentedButtonItem(app::images::icon_moon, app::strings::appearance_dark),
                 },
-                theme_idx,
-                [settings_state](std::size_t idx) {
+                theme_idx)
+                .OnChanged([settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.theme = ps::ThemePreference::Light;
                         else if (idx == 2U) s.theme = ps::ThemePreference::Dark;
@@ -290,35 +290,30 @@ export View SettingsDialogContent(
                 .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
         appearance_rows.push_back(SettingRow(
             app::strings::settings_terminal_font_size,
-            Row {
-                IconActionButton(
-                    IconGlyph::Remove,
-                    app::strings::settings_font_decrease,
-                    [settings_state] {
-                        UpdateAndSave(settings_state, [](ps::AppSettings& s) { s.terminal_font_size -= 1; });
-                    },
-                    IconButtonSize::Toolbar),
-                Text(std::to_string(cur.terminal_font_size) + " px")
-                    .Style({fonts.Mono(13.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
-                    .With(Padding(EdgeInsets::Symmetric(6.0F, 0.0F))),
-                IconActionButton(
-                    IconGlyph::Add,
-                    app::strings::settings_font_increase,
-                    [settings_state] {
-                        UpdateAndSave(settings_state, [](ps::AppSettings& s) { s.terminal_font_size += 1; });
-                    },
-                    IconButtonSize::Toolbar),
-            }.With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center))));
+            SpinBox(static_cast<double>(cur.terminal_font_size))
+                .Range(10.0, 24.0)
+                .Step(1.0)
+                .Decimals(0)
+                .Suffix("px")
+                .ButtonPlacement(SpinBoxButtonPlacement::Split)
+                .OnChanged([settings_state](double value) {
+                    UpdateAndSave(settings_state, [value](ps::AppSettings& s) {
+                        s.terminal_font_size = static_cast<int>(value);
+                    });
+                })
+                .With(
+                    Frame{.width = 160.0F},
+                    Semantics{.label = UseString(app::strings::settings_terminal_font_size)})));
         appearance_rows.push_back(SettingRow(
             app::strings::settings_cursor_style,
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.label = app::strings::cursor_style_bar},
-                    {.label = app::strings::cursor_style_block},
-                    {.label = app::strings::cursor_style_underline},
+            SegmentedButton(
+                std::vector<StringVariant>{
+                    app::strings::cursor_style_bar,
+                    app::strings::cursor_style_block,
+                    app::strings::cursor_style_underline,
                 },
-                cursor_idx,
-                [settings_state](std::size_t idx) {
+                cursor_idx)
+                .OnChanged([settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.terminal_cursor_style = ps::TerminalCursorStyle::Block;
                         else if (idx == 2U) s.terminal_cursor_style = ps::TerminalCursorStyle::Underline;
@@ -340,10 +335,10 @@ export View SettingsDialogContent(
         std::vector<DropdownOption> ui_font_options;
         ui_font_options.reserve(ui_picker.choices.size() + 2U);
         ui_font_options.push_back(DropdownOption{
-            .key = "uifont:__auto",
-            .label = ui_auto_label,
-            .icon = IconGlyph::Monitor,
+            .icon = app::images::icon_theme_system,
             .icon_color = colors.on_surface_variant,
+            .label = ui_auto_label,
+            .key = "uifont:__auto",
         });
         std::optional<std::size_t> matched_ui_idx;
         for (std::size_t i = 0; i < ui_picker.choices.size(); ++i) {
@@ -352,18 +347,18 @@ export View SettingsDialogContent(
                 matched_ui_idx = 1U + i;
             }
             ui_font_options.push_back(DropdownOption{
-                .key = "uifont:" + fam,
-                .label = fam,
-                .icon = IconGlyph::Monitor,
+                .icon = app::images::icon_theme_system,
                 .icon_color = colors.on_surface_variant,
+                .label = fam,
+                .key = "uifont:" + fam,
             });
         }
         const std::size_t ui_custom_idx = ui_font_options.size();
         ui_font_options.push_back(DropdownOption{
-            .key = "uifont:__custom",
-            .label = custom_font_label,
-            .icon = IconGlyph::Edit,
+            .icon = app::images::icon_edit,
             .icon_color = colors.on_surface_variant,
+            .label = custom_font_label,
+            .key = "uifont:__custom",
         });
         const std::size_t selected_ui_idx = ui_picker.custom_open
             ? ui_custom_idx
@@ -395,8 +390,7 @@ export View SettingsDialogContent(
                         ui_font_state.Update([](UiFontPickerState& st) { st.custom_open = true; });
                     }
                 },
-                app::strings::settings_ui_font_family,
-                280.0F)
+                app::strings::settings_ui_font_family)
                 .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
         if (show_custom_ui_row) {
             auto apply_custom_ui_font = [settings_state, ui_font_state] {
@@ -407,7 +401,6 @@ export View SettingsDialogContent(
             appearance_rows.push_back(
                 Row {
                     TextField(ui_picker.custom_input)
-                        .Variant(TextFieldVariant::Outlined)
                         .Placeholder(app::strings::settings_ui_font_custom_placeholder)
                         .OnChanged([ui_font_state](const TextEditingValue& v) {
                             ui_font_state.Update([v](UiFontPickerState& st) { st.custom_input = v; });
@@ -430,10 +423,10 @@ export View SettingsDialogContent(
         std::vector<DropdownOption> font_dropdown_options;
         font_dropdown_options.reserve(discovered_fonts.size() + 2U);
         font_dropdown_options.push_back(DropdownOption{
-            .key = "font:__auto",
-            .label = auto_label,
-            .icon = IconGlyph::Terminal,
+            .icon = app::images::icon_terminal,
             .icon_color = !resolved_auto.empty() ? pal.success : colors.on_surface_variant,
+            .label = auto_label,
+            .key = "font:__auto",
         });
         std::optional<std::size_t> matched_font_idx;
         for (std::size_t i = 0; i < discovered_fonts.size(); ++i) {
@@ -442,18 +435,18 @@ export View SettingsDialogContent(
                 matched_font_idx = 1U + i;
             }
             font_dropdown_options.push_back(DropdownOption{
-                .key = "font:" + fc.family,
-                .label = fc.has_powerline_glyphs ? (fc.family + " · " + nerd_badge) : fc.family,
-                .icon = IconGlyph::Terminal,
+                .icon = app::images::icon_terminal,
                 .icon_color = fc.has_powerline_glyphs ? pal.success : colors.on_surface_variant,
+                .label = fc.has_powerline_glyphs ? (fc.family + " · " + nerd_badge) : fc.family,
+                .key = "font:" + fc.family,
             });
         }
         const std::size_t custom_idx = font_dropdown_options.size();
         font_dropdown_options.push_back(DropdownOption{
-            .key = "font:__custom",
-            .label = custom_font_label,
-            .icon = IconGlyph::Edit,
+            .icon = app::images::icon_edit,
             .icon_color = colors.on_surface_variant,
+            .label = custom_font_label,
+            .key = "font:__custom",
         });
         const std::size_t selected_font_idx = custom_font_open.Get()
             ? custom_idx
@@ -484,8 +477,7 @@ export View SettingsDialogContent(
                         custom_font_open = true;
                     }
                 },
-                app::strings::settings_terminal_font_family,
-                280.0F)
+                app::strings::settings_terminal_font_family)
                 .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
         if (show_custom_font_row) {
             auto apply_custom_font = [settings_state, font_input, custom_font_open] {
@@ -496,7 +488,6 @@ export View SettingsDialogContent(
             appearance_rows.push_back(
                 Row {
                     TextField(font_input.Get())
-                        .Variant(TextFieldVariant::Outlined)
                         .Placeholder(app::strings::settings_font_custom_placeholder)
                         .OnChanged([font_input](const TextEditingValue& v) {
                             font_input.Update([&v](TextEditingValue& sv) { sv = v; });
@@ -556,14 +547,10 @@ export View SettingsDialogContent(
         std::vector<View> behavior_rows;
         behavior_rows.push_back(SettingRow(
             app::strings::settings_language_title,
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.label = app::strings::language_system},
-                    {.label = app::strings::language_en},
-                    {.label = app::strings::language_zh},
-                },
-                lang_idx,
-                [settings_state](std::size_t idx) {
+            SegmentedButton(
+                {app::strings::language_system, app::strings::language_en, app::strings::language_zh},
+                lang_idx)
+                .OnChanged([settings_state](std::size_t idx) {
                     UpdateAndSave(settings_state, [idx](ps::AppSettings& s) {
                         if (idx == 1U) s.language = "en";
                         else if (idx == 2U) s.language = "zh";
@@ -595,7 +582,6 @@ export View SettingsDialogContent(
         conn_rows.push_back(SettingRow(
             app::strings::settings_default_user,
             TextField(user_input.Get())
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([user_input, settings_state](const TextEditingValue& v) {
                     user_input.Update([&v](TextEditingValue& sv) { sv = v; });
                     if (!v.text.empty()) {
@@ -606,7 +592,6 @@ export View SettingsDialogContent(
         conn_rows.push_back(SettingRow(
             app::strings::settings_default_port,
             TextField(port_input.Get())
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([port_input, settings_state](const TextEditingValue& v) {
                     port_input.Update([&v](TextEditingValue& sv) { sv = v; });
                     const std::uint16_t parsed = ParsePort(v.text, 0);
@@ -622,12 +607,10 @@ export View SettingsDialogContent(
                     ? View(Text(std::to_string(cur.connect_timeout_ms) + " ms")
                                .Style({fonts.Mono(11.5F), colors.on_surface_variant}))
                     : View{},
-                GlyphSegmentedBar(
-                    std::vector<GlyphSegmentItem>{
-                        {.label = "5 s"}, {.label = "10 s"}, {.label = "15 s"}, {.label = "30 s"},
-                    },
-                    timeout_idx,
-                    [settings_state](std::size_t idx) {
+                SegmentedButton(
+                    {"5 s", "10 s", "15 s", "30 s"},
+                    timeout_idx)
+                    .OnChanged([settings_state](std::size_t idx) {
                         const int ms = idx == 0U ? 5000 : (idx == 2U ? 15000 : (idx == 3U ? 30000 : 10000));
                         UpdateAndSave(settings_state, [ms](ps::AppSettings& s) { s.connect_timeout_ms = ms; });
                     })
@@ -636,7 +619,6 @@ export View SettingsDialogContent(
         conn_rows.push_back(SettingRow(
             app::strings::settings_default_sftp_dir,
             TextField(sftp_input.Get())
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([sftp_input, settings_state](const TextEditingValue& v) {
                     sftp_input.Update([&v](TextEditingValue& sv) { sv = v; });
                     if (!v.text.empty()) {
@@ -701,8 +683,7 @@ export View SettingsDialogContent(
                     const auto lv = level_choices[idx].level;
                     UpdateAndSave(settings_state, [lv](ps::AppSettings& s) { s.log_level = lv; });
                 },
-                app::strings::settings_log_level,
-                160.0F)
+                app::strings::settings_log_level)
                 .With(is_compact ? Frame{} : Frame{.width = 160.0F})));
         log_rows.push_back(SettingRow(
             app::strings::settings_log_max_size,
@@ -711,12 +692,10 @@ export View SettingsDialogContent(
                     ? View(Text(std::to_string(cur.log_max_file_mb) + " MB")
                                .Style({fonts.Mono(11.5F), colors.on_surface_variant}))
                     : View{},
-                GlyphSegmentedBar(
-                    std::vector<GlyphSegmentItem>{
-                        {.label = "2 MB"}, {.label = "5 MB"}, {.label = "10 MB"}, {.label = "50 MB"},
-                    },
-                    log_size_idx,
-                    [settings_state](std::size_t idx) {
+                SegmentedButton(
+                    {"2 MB", "5 MB", "10 MB", "50 MB"},
+                    log_size_idx)
+                    .OnChanged([settings_state](std::size_t idx) {
                         const int mb = idx == 0U ? 2 : (idx == 2U ? 10 : (idx == 3U ? 50 : 5));
                         UpdateAndSave(settings_state, [mb](ps::AppSettings& s) { s.log_max_file_mb = mb; });
                     })
@@ -782,24 +761,24 @@ export View SettingsDialogContent(
     View body_view;
     if (use_top_nav) {
         body_view = Column {
-            GlyphSegmentedBar(
-                std::vector<GlyphSegmentItem>{
-                    {.label = app::strings::settings_cat_general},
-                    {.label = app::strings::settings_cat_connection},
-                    {.label = app::strings::settings_cat_security},
-                    {.label = app::strings::settings_cat_shortcuts},
+            SegmentedButton(
+                std::vector<StringVariant>{
+                    app::strings::settings_cat_general,
+                    app::strings::settings_cat_connection,
+                    app::strings::settings_cat_security,
+                    app::strings::settings_cat_shortcuts,
                 },
-                active_cat,
-                switch_category),
-            ScrollPane(right_content, 520.0F)
+                active_cat)
+                .OnChanged(switch_category),
+            ScrollPane(right_content)
                 .With(Grow(1.0F)),
         }.With(Grow(1.0F), Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
     } else {
         View nav_rail = Column {
-            CategoryNavItem(IconGlyph::Sun, app::strings::settings_cat_general, active_cat == 0U, [switch_category] { switch_category(0U); }).Key("cat0"),
-            CategoryNavItem(IconGlyph::Connect, app::strings::settings_cat_connection, active_cat == 1U, [switch_category] { switch_category(1U); }).Key("cat1"),
-            CategoryNavItem(IconGlyph::Shield, app::strings::settings_cat_security, active_cat == 2U, [switch_category] { switch_category(2U); }).Key("cat2"),
-            CategoryNavItem(IconGlyph::Terminal, app::strings::settings_cat_shortcuts, active_cat == 3U, [switch_category] { switch_category(3U); }).Key("cat3"),
+            CategoryNavItem(app::images::icon_sun, app::strings::settings_cat_general, active_cat == 0U, [switch_category] { switch_category(0U); }).Key("cat0"),
+            CategoryNavItem(app::images::icon_connect, app::strings::settings_cat_connection, active_cat == 1U, [switch_category] { switch_category(1U); }).Key("cat1"),
+            CategoryNavItem(app::images::icon_shield, app::strings::settings_cat_security, active_cat == 2U, [switch_category] { switch_category(2U); }).Key("cat2"),
+            CategoryNavItem(app::images::icon_terminal, app::strings::settings_cat_shortcuts, active_cat == 3U, [switch_category] { switch_category(3U); }).Key("cat3"),
             Spacer().With(Grow(1.0F)),
         }.With(Frame{.width = 176.0F}, Spacing(4.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
@@ -810,8 +789,7 @@ export View SettingsDialogContent(
                 Column {
                     right_content,
                 }.With(Padding(EdgeInsets::Symmetric(4.0F, 0.0F)),
-                       CrossAlign(CrossAxisAlignment::Stretch)),
-                520.0F)
+                       CrossAlign(CrossAxisAlignment::Stretch)))
                 .With(Grow(1.0F)),
         }.With(Grow(1.0F), Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
@@ -821,7 +799,7 @@ export View SettingsDialogContent(
             app::strings::settings_title,
             dismiss_dialog,
             ActionButton(app::strings::settings_reset, request_defaults_reset, ActionTone::Ghost),
-            IconGlyph::Settings),
+            app::images::icon_settings),
         std::move(body_view),
         {},
         DialogSize::Large,

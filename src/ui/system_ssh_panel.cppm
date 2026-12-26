@@ -115,7 +115,7 @@ export View SystemSshSection(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ApplicationHandle application = UseApplication();
     const DialogHandle dialogs = UseDialog();
     const ToastHandle toast = UseToast();
@@ -178,7 +178,7 @@ export View SystemSshSection(
         rows.push_back(
             Row {
                 Row {
-                    GlyphIcon(entry.trusted ? IconGlyph::Shield : IconGlyph::Connect, 13.5F, accent),
+                    GlyphIcon(entry.trusted ? app::images::icon_shield : app::images::icon_connect, 13.5F, accent),
                     Text(title)
                         .Style({fonts.Ui(12.5F).WithWeight(FontWeight::Medium), colors.on_surface})
                         .LineLimit(1)
@@ -209,13 +209,13 @@ export View SystemSshSection(
                     .OnClick([launch] { launch(false); }),
                 Row {
                     IconActionButton(
-                        IconGlyph::Add,
+                        app::images::icon_add,
                         app::strings::system_ssh_save_session,
                         save_session,
                         IconButtonSize::Compact),
                     entry.trusted
                         ? IconActionButton(
-                              IconGlyph::Delete,
+                              app::images::icon_delete,
                               app::strings::system_ssh_remove_trust,
                               remove_trust,
                               IconButtonSize::Compact,
@@ -223,7 +223,7 @@ export View SystemSshSection(
                               true,
                               true)
                         : IconActionButton(
-                              IconGlyph::Edit,
+                              app::images::icon_edit,
                               app::strings::system_ssh_edit_save,
                               edit_session,
                               IconButtonSize::Compact),
@@ -278,7 +278,7 @@ export View SystemSshSection(
         }
         if (discovery.hashed_known_hosts_count > 0) {
             View hashed_banner = Row {
-                GlyphIcon(IconGlyph::Shield, 12.5F, colors.on_surface_variant),
+                GlyphIcon(app::images::icon_shield, 12.5F, colors.on_surface_variant),
                 Text(StringVariant::Format(
                          app::strings::system_ssh_hashed_fmt,
                          std::to_string(discovery.hashed_known_hosts_count)))
@@ -314,7 +314,7 @@ export View SystemSshSection(
         Row {
             Row {
                 GlyphIcon(
-                    is_expanded ? IconGlyph::ChevronDown : IconGlyph::ChevronRight,
+                    is_expanded ? app::images::icon_chevron_down : app::images::icon_chevron_right,
                     14.0F,
                     colors.on_surface_variant),
                 Text(app::strings::section_system_ssh)
@@ -344,7 +344,7 @@ export View SystemSshSection(
                 .OnClick([expanded] { expanded = !expanded.Get(); }),
             on_refresh
                 ? IconActionButton(
-                      IconGlyph::Refresh,
+                      app::images::icon_refresh,
                       app::strings::discover_refresh,
                       on_refresh,
                       IconButtonSize::Compact)
