@@ -9,6 +9,86 @@ using namespace mcpplibs::mtest;
 namespace ui = paniterm::ui;
 namespace hui = huxerui;
 
+namespace {
+
+// 从原生控件的绘制命令取出选中胶囊，连同父节点的布局位移一起检查
+std::optional<hui::Rect> FindGlider(const hui::RenderNode& node, const hui::VisualFill& fill, float x = 0.0F) {
+    x += node.offset.x;
+    for (const auto& command : node.content.Commands()) {
+        const auto* rect = std::get_if<hui::DrawRectCommand>(&command);
+        if (rect && hui::VisualFill(rect->brush) == fill) {
+            auto bounds = rect->rect;
+            bounds.x += x;
+            return bounds;
+        }
+    }
+    for (const auto* child : node.children) {
+        if (auto bounds = FindGlider(*child, fill, x)) {
+            return bounds;
+        }
+    }
+    return std::nullopt;
+}
+
+// 用可控时钟驱动真实的分段控件，使测试不依赖系统刷新率和本机字体
+class SegmentWindow final : public hui::UiWindow, public hui::Runtime {
+public:
+    SegmentWindow() : hui::Runtime([](std::function<void()> callback) { callback(); }) {}
+
+    ~SegmentWindow() override {
+        hui::UiWindow::Retire();
+        hui::Runtime::Retire();
+    }
+
+    // 模拟主页工具栏按最长标签决定宽度的布局
+    void Start(const hui::Application& app) {
+        InitializeApplication(app);
+        InitializeWindow(*this, [this]() -> hui::View {
+            selected = hui::UseState(std::size_t{0});
+            return hui::HuxerTheme {
+                hui::HuxerLightThemeSpec(),
+                ui::WithSegmentedButtonMotion(hui::Row {
+                    hui::SegmentedButton({"Hosts", "Recent", "System SSH"}, selected.Get()),
+                }),
+            };
+        }, app.options.window);
+        SetWindowMetrics({.viewport = {480.0F, 60.0F}});
+    }
+
+    // 模拟 60 Hz 下的下一帧，读取胶囊在窗口中的实际位置
+    hui::Rect NextFrame() {
+        time_ += 1.0 / 60.0;
+        const auto& frame = BuildFrame().render_frame;
+        return FindGlider(*frame.scene.root, fill_).value();
+    }
+
+    void OnRuntimeStopped() override {}
+    void RequestFrameAt(double) override {}
+    double Now() const noexcept override { return time_; }
+    hui::FontMetrics Metrics(const hui::Font&) override { return {}; }
+    hui::TextRunMetrics MeasureRun(
+        std::string_view, const hui::TextStyle&, const hui::TextShapingOptions&) override {
+        return {};
+    }
+
+    // 模拟不同字重的字宽差异，避免等宽测量掩盖切换造成的布局变化
+    hui::TextLayoutMetrics MeasureText(
+        const hui::AttributedText& text, const hui::TextStyle& style, float width,
+        const hui::TextLayoutOptions&) override {
+        const float advance = style.font.Weight() == hui::FontWeight::SemiBold ? 8.0F : 7.5F;
+        const float natural = advance * static_cast<float>(text.PlainText().size());
+        return {.size = {std::min(natural, width), 16.0F}, .line_count = 1};
+    }
+
+    hui::State<std::size_t> selected;
+
+private:
+    double time_ = 0.0;
+    const hui::VisualFill fill_ = hui::SegmentedButtonStyle::Default().selected_background;
+};
+
+} // namespace
+
 UTest theme_defaults{"Light and dark windows use Huxer Design with the configured font", [] {
     ui::PanitermFonts fonts;
     fonts.ui = hui::FontFamily::Named("Paniterm Test");
@@ -24,7 +104,7 @@ UTest theme_defaults{"Light and dark windows use Huxer Design with the configure
     }
 }};
 
-UTest segment_motion{"Segment selection glides to the target without overshoot or stretch", [] {
+UTest segment_motion{"Segment selection accelerates and decelerates symmetrically", [] {
     auto original = hui::SegmentedButtonStyle::Default();
     const auto style = ui::PanitermSegmentedButtonStyle(original);
     expect(std::holds_alternative<hui::TweenSpec>(style.selection_animation.value()));
@@ -33,19 +113,61 @@ UTest segment_motion{"Segment selection glides to the target without overshoot o
     expect(style.minimum_height == original.minimum_height);
     expect(style.minimum_segment_width == original.minimum_segment_width);
 
-    hui::MotionController position{0.0F};
-    position.AnimateTo(200.0F, style.selection_animation.value());
-    for (int frame = 0; frame <= 16; ++frame) {
-        const float previous = position.Value();
-        position.Advance(hui::FrameInfo{.timestamp = frame / 60.0, .delta_time = 1.0 / 60.0});
-        expect(position.Value() >= previous);
-        expect(position.Value() <= 200.0F);
+    const auto& animation = style.selection_animation.value();
+    const double duration = std::get<hui::TweenSpec>(animation).duration;
+    hui::MotionController right{0.0F};
+    hui::MotionController left{200.0F};
+    right.AnimateTo(200.0F, animation);
+    left.AnimateTo(0.0F, animation);
+    std::array<float, 13> positions{};
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        hui::FrameInfo frame{.timestamp = i * duration / 12.0, .delta_time = duration / 12.0};
+        right.Advance(frame);
+        left.Advance(frame);
+        positions[i] = right.Value();
+        expect(std::abs(right.Value() + left.Value() - 200.0F) < 0.001F);
     }
-    expect(position.Value() == 200.0F);
+    expect(positions[1] > 0.0F && positions[1] < 10.0F);
+    expect(positions[11] > 190.0F && positions[11] < 200.0F);
+    expect(positions.back() == 200.0F);
 
     original.selection_animation = hui::SnapSpec{};
     const auto reduced = ui::PanitermSegmentedButtonStyle(original);
     expect(std::holds_alternative<hui::SnapSpec>(reduced.selection_animation.value()));
+}};
+
+UTest segment_geometry{"SegmentedButton moves both edges toward the latest selection", [] {
+    const hui::Application app{[]() -> hui::View { return hui::Spacer(); }};
+    SegmentWindow window;
+    window.Start(app);
+    const auto first = window.NextFrame();
+    const float last_x = first.x + 2.0F * first.width;
+    auto previous = first;
+    const auto move = [&](std::size_t index, int frames) {
+        window.selected = index;
+        const float target = first.x + static_cast<float>(index) * first.width;
+        for (int i = 0; i < frames; ++i) {
+            const auto pill = window.NextFrame();
+            expect(pill.width == first.width);
+            expect(pill.x >= std::min(previous.x, target));
+            expect(pill.x <= std::max(previous.x, target));
+            previous = pill;
+        }
+    };
+    move(2, 18);
+    expect(previous.x == last_x);
+    move(0, 6);
+    expect(previous.x > first.x && previous.x < last_x);
+    move(2, 18);
+    expect(previous.x == last_x);
+    move(0, 18);
+    expect(previous.x == first.x);
+    move(2, 6);
+    expect(previous.x > first.x && previous.x < last_x);
+    move(0, 18);
+    expect(previous.x == first.x);
+    move(1, 18);
+    expect(previous.x == first.x + first.width);
 }};
 
 UTest terminal_theme{"Terminal canvas follows the window and keeps the library ANSI palette", [] {

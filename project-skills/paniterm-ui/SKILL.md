@@ -28,6 +28,7 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 - 优先使用 SDK 控件。跨页面的图标按钮、紧凑操作和图文下拉框复用 `ui_kit.cppm` 的 `IconActionButton`、`CompactToolButton`、`DropdownSelect`，分别由 `IconButton`、`Chip`、`Select` 处理交互。数字步进使用 `SpinBox`。
 - 图标放在 `resources/images/`，使用 `app::images` 的资源标识。装饰图标用 `GlyphIcon`，交互控件提供本地化标签。
 - 表单和标签栏通过 `ScrollPane` 使用单轴 `ScrollView`。需要按行构建的大列表（如 SFTP 文件区）使用 `VirtualList`。
-- 分段选择使用 `SegmentedButton`，搜索框通过 `TextField::LeadingIcon` 添加资源图标。让控件按主题计算高度，避免外层固定高度裁剪文字。
+- 分段选择使用 `SegmentedButton`，在 `PanitermSegmentedButtonStyle` 统一胶囊标签字重和滑动曲线。切换时保持轨道宽度，换向时两侧边缘都应朝新目标移动。
+- 搜索框通过 `TextField::LeadingIcon` 添加资源图标。让控件按主题计算高度，避免外层固定高度裁剪文字。
 - 终端前景与背景跟随 `UseTheme()`，等宽字体和光标可见性使用应用设置。保留 `Lib-Terminal` 的默认 ANSI 配色与选区。
 - 切换标签或点击工具栏按钮后注意归还终端 `ViewHandle` 焦点，保持快捷键（复制/粘贴/中断/标签切换）可用。

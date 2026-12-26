@@ -49,15 +49,15 @@ source  = "index+compat@2.10.0"
 hash    = "fnv1a:2a70a2bc726f8aed"
 targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
-[package."huxerui.huxerui+pc8696d253008"]
+[package."huxerui.huxerui+p2a503df0473e"]
 namespace = "huxerui"
 version = "0.9.5"
 source  = "index+huxerui@0.9.5"
-hash    = "fnv1a:b90ae2fc7d8e39d2"
+hash    = "fnv1a:42a3836e720ae2fc"
 override = true
 targets = ["x86_64-windows-msvc"]
-variant = "c8696d253008443a32d1819354c998e475307c0f09cfe70d01fc213f789aedbc"
-patches = ["patches/huxerui-resources.patch#sha256:83e644e7ead55f1128cb6145dd3ee6362234298ed6b2481c5099ef184713e20d", "patches/huxerui-gtk-transform.patch#sha256:87866d6507d13bd55f67a16f241d5c8a88617f075fb8f18bbf69fef4428c91bc"]
+variant = "2a503df0473ec02e736f23652713040bef171620cc1a155bee96f86d91a6bb49"
+patches = ["patches/huxerui-resources.patch#sha256:83e644e7ead55f1128cb6145dd3ee6362234298ed6b2481c5099ef184713e20d", "patches/huxerui-gtk-transform.patch#sha256:87866d6507d13bd55f67a16f241d5c8a88617f075fb8f18bbf69fef4428c91bc", "patches/huxerui-segment-motion.patch#sha256:b2fe6378153087fe5bc255d6c0a1230ab8444f95844df866564d706fb1aa0a27"]
 
 [package."mcpp.plugins"]
 namespace = "mcpp"

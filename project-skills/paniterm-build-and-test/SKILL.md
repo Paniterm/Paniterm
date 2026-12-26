@@ -15,6 +15,7 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 - `huxerui.terminal` 与 `Lib-DeviceIO` 的 Git 提交均依赖 `huxerui.huxerui = "0.9.5"`。升级时按需用 `mcpp update <包名>` 刷新对应提交，再构建并检查锁文件。
 - [huxerui-resources.patch](../../patches/huxerui-resources.patch) 限制依赖包的资源目录监听范围。保留补丁时需用 `override = true` 让整张依赖图使用同一个 SDK 变体。
 - [huxerui-gtk-transform.patch](../../patches/huxerui-gtk-transform.patch) 在 Linux 保留二维平移和缩放类型。升级 SDK 后用 `GSK_RENDERER=cairo` 检查 SVG 图标、下拉选项和滚动内容。
+- [huxerui-segment-motion.patch](../../patches/huxerui-segment-motion.patch) 让分段控件在推进动画前读取新目标。升级时用 `mcpp test theme` 核对中途换向和胶囊宽度。
 - [lib-terminal.patch](../../patches/lib-terminal.patch) 保留可编辑的多行粘贴确认。Windows 上首次拉取时应与 CI 一样使用 LF，避免补丁上下文不匹配。
 - 增删 `.cppm` 模块导入后若遇到 P1689 模块图分歧报错，仅针对性执行 `mcpp clean` 后重建，不清理全局 `~/.mcpp` 缓存。
 

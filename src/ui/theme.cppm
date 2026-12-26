@@ -17,10 +17,17 @@ export ThemeSpec BuildPanitermThemeSpec(ThemeBrightness brightness, const Panite
     return spec;
 }
 
-// 分段选择器沿用主题外观，仅将拉伸回弹改为平滑减速，保留减少动态效果时的瞬时切换
+// 胶囊从静止平滑启动并减速停在目标，保留减少动态效果时的瞬时切换
 export SegmentedButtonStyle PanitermSegmentedButtonStyle(SegmentedButtonStyle style) {
+    // SDK 会将选中项加粗，统一字重可避免最长标签切换时改变整条轨道的宽度
+    if (style.track_background) {
+        style.label_style.font = style.label_style.font.WithWeight(FontWeight::SemiBold);
+    }
     if (style.selection_animation && std::holds_alternative<SpringSpec>(*style.selection_animation)) {
-        style.selection_animation = TweenSpec{};
+        style.selection_animation = TweenSpec{
+            .duration = 0.20,
+            .easing = CubicBezierCurve{0.30F, 0.0F, 0.70F, 1.0F},
+        };
     }
     return style;
 }

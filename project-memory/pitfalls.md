@@ -8,6 +8,7 @@
 
 ## 2. `huxerui.huxerui` 补丁变体冲突与 macOS `mcpp test`
 - HuxerUI 0.9.5 的 `files_below()` 会让 Git 依赖监听包外的 SDK 资源目录，触发 `which leaves the package`。[资源构建补丁](../patches/huxerui-resources.patch) 只为包内资源注册目录监听，外部资源文件仍作为 `hrc` 的显式输入。
+- HuxerUI 0.9.5 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
 - HuxerUI 0.9.5 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。
 - [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，补丁通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
 - `huxerui.rules` 0.9.5 在 macOS 上根据 `graph.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
