@@ -21,5 +21,5 @@
 - **依据**：避免重复造终端仿真器，同时保留本地命令会话与本地 PTY Shell 的统一标签页体验。
 
 ## 4. 平台入口采用 `platform/<os>/main.cpp`
-- **决策**：遵循 `Lychee` 与 `HuxerUI 0.5.5` 官方推荐结构，各平台独立维护轻量入口（先尝试 `paniterm::cli::TryRunCli`，非 CLI 模式经 `SingleInstanceGuard` 后调用 `huxerui::RunApplication()`），`[build] sources = []` 全权交由 `huxerui.rules` 管理。
+- **决策**：遵循 `Lychee` 与 `HuxerUI` 官方推荐结构，各平台独立维护轻量入口（先尝试 `paniterm::cli::TryRunCli`，非 CLI 模式经 `SingleInstanceGuard` 后调用 `huxerui::RunApplication()`），`[build] sources = []` 全权交由 `huxerui.rules` 管理。
 - **依据**：单二进制兼顾桌面 GUI 与无头 AI CLI，并为后续扩展 Android 与 iOS 保留一致结构。

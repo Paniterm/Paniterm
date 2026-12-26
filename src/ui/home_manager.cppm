@@ -92,7 +92,7 @@ export View HomeManager(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
     const ApplicationHandle application = UseApplication();
@@ -213,7 +213,7 @@ export View HomeManager(
                 Column {
                     Row {
                         GlyphIcon(
-                            ui.scope == HomeScope::Recent ? IconGlyph::Clock : IconGlyph::Server,
+                            ui.scope == HomeScope::Recent ? app::images::icon_clock : app::images::icon_hosts,
                             22.0F,
                             colors.primary),
                     }.With(
@@ -326,7 +326,7 @@ export View HomeManager(
         if (filtered_sys.empty()) {
             content_sections.push_back(
                 Column {
-                    GlyphIcon(IconGlyph::Shield, 22.0F, pal.text_muted),
+                    GlyphIcon(app::images::icon_shield, 22.0F, pal.text_muted),
                     Text(app::strings::empty_system_ssh)
                         .Style({fonts.Ui(13.0F), pal.text_muted}),
                 }.With(Padding(EdgeInsets::Symmetric(24.0F, 48.0F)), Spacing(10.0F),
@@ -471,7 +471,7 @@ export View HomeManager(
         if (system_ssh.hashed_known_hosts_count > 0) {
             content_sections.push_back(
                 Row {
-                    GlyphIcon(IconGlyph::Shield, 13.5F, pal.text_muted),
+                    GlyphIcon(app::images::icon_shield, 13.5F, pal.text_muted),
                     Text(StringVariant::Format(
                              app::strings::system_ssh_hashed_fmt,
                              std::to_string(system_ssh.hashed_known_hosts_count)))
@@ -493,23 +493,6 @@ export View HomeManager(
     const bool all_collapsed = !group_order.empty() &&
         std::ranges::all_of(group_order, [&](const std::string& g) { return ui.collapsed_groups.contains(g); });
 
-    std::vector<CapsuleSegmentItem> scope_items;
-    scope_items.push_back(CapsuleSegmentItem{
-        .label = app::strings::home_scope_hosts,
-        .icon = IconGlyph::Server,
-    });
-    scope_items.push_back(CapsuleSegmentItem{
-        .label = app::strings::home_scope_recent,
-        .icon = IconGlyph::Clock,
-        .badge_count = recent_hosts.size(),
-    });
-    if (!is_compact) {
-        scope_items.push_back(CapsuleSegmentItem{
-            .label = app::strings::home_scope_system_ssh,
-            .icon = IconGlyph::Shield,
-            .badge_count = system_ssh.hosts.size(),
-        });
-    }
     std::size_t scope_idx = 0U;
     if (ui.scope == HomeScope::Recent) {
         scope_idx = 1U;
@@ -519,16 +502,18 @@ export View HomeManager(
 
     View toolbar = Row {
         IconActionButton(
-            IconGlyph::SidebarToggle,
+            app::images::icon_sidebar_toggle,
             app::strings::home_toggle_form,
             [left_panel_open] {
                 left_panel_open = !left_panel_open.Get();
             },
             IconButtonSize::Toolbar,
             left_panel_open.Get()),
-        CapsuleSegmentedBar(
-            std::move(scope_items),
+        HomeScopeBar(
             scope_idx,
+            recent_hosts.size(),
+            system_ssh.hosts.size(),
+            is_compact,
             [ui_state](std::size_t idx) {
                 ui_state.Update([idx](HomeWorkspaceState& s) {
                     if (idx == 0U) {
@@ -539,38 +524,17 @@ export View HomeManager(
                         s.scope = HomeScope::SystemSsh;
                     }
                 });
-            },
-            CapsuleBarStyle{
-                .tone = CapsuleBarTone::Surface,
-                .expand = false,
-                .item_height = 28.0F,
-                .font_size = 12.5F,
-                .track_padding = 2.0F,
-                .item_gap = 2.0F,
-                .horizontal_padding = 10.0F,
-                .corner_radius = 6.0F,
             }),
-        Row {
-            GlyphIcon(IconGlyph::Search, 14.0F, pal.text_muted),
-            TextField(ui.search)
-                .Placeholder(app::strings::home_search_placeholder)
-                .Variant(TextFieldVariant::Standard)
-                .OnChanged([ui_state](const TextEditingValue& v) {
-                    ui_state.Update([v](HomeWorkspaceState& s) { s.search = v; });
-                })
-                .With(Grow(1.0F)),
-        }.With(
-            Grow(1.0F),
-            Frame{.height = 32.0F, .min_width = is_compact ? 80.0F : 160.0F, .max_width = 360.0F},
-            Padding(EdgeInsets::Symmetric(10.0F, 0.0F)),
-            Spacing(7.0F),
-            CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(7.0F),
-            Background(pal.input_bg),
-            Border{pal.border_default, 1.0F}),
+        TextField(ui.search)
+            .LeadingIcon(app::images::icon_search)
+            .Placeholder(app::strings::home_search_placeholder)
+            .OnChanged([ui_state](const TextEditingValue& v) {
+                ui_state.Update([v](HomeWorkspaceState& s) { s.search = v; });
+            })
+            .With(Grow(1.0F), Frame{.min_width = is_compact ? 80.0F : 160.0F, .max_width = 360.0F}),
         Spacer().With(Grow(1.0F)),
         IconActionButton(
-            IconGlyph::Terminal,
+            app::images::icon_terminal,
             app::strings::action_local_shell,
             [callbacks, local_btn_anchor] {
                 if (callbacks.on_open_local_menu) callbacks.on_open_local_menu(local_btn_anchor);
@@ -578,7 +542,7 @@ export View HomeManager(
             IconButtonSize::Toolbar)
             .With(local_btn_anchor),
         IconActionButton(
-            IconGlyph::Refresh,
+            app::images::icon_refresh,
             app::strings::home_probe_latency,
             [callbacks, scope = ui.scope] {
                 if (scope == HomeScope::SystemSsh && callbacks.on_refresh_system_ssh) {
@@ -591,7 +555,7 @@ export View HomeManager(
             ? View{}
             : View(Row {
                        IconActionButton(
-                           IconGlyph::Grid,
+                           app::images::icon_grid,
                            app::strings::home_view_cards,
                            [ui_state] {
                                ui_state.Update([](HomeWorkspaceState& s) { s.view_mode = HomeViewMode::Cards; });
@@ -599,7 +563,7 @@ export View HomeManager(
                            IconButtonSize::Compact,
                            ui.view_mode == HomeViewMode::Cards),
                        IconActionButton(
-                           IconGlyph::List,
+                           app::images::icon_list,
                            app::strings::home_view_list,
                            [ui_state] {
                                ui_state.Update([](HomeWorkspaceState& s) { s.view_mode = HomeViewMode::List; });
@@ -625,7 +589,7 @@ export View HomeManager(
                           }
                       });
                   },
-                  all_collapsed ? IconGlyph::ExpandAll : IconGlyph::CollapseAll)
+                  all_collapsed ? app::images::icon_expand_all : app::images::icon_collapse_all)
             : View{},
     }.With(
         Frame{.height = 48.0F},
@@ -639,8 +603,7 @@ export View HomeManager(
         Divider(),
         ScrollPane(
             Column(std::move(content_sections))
-                .With(Padding(EdgeInsets::All(16.0F)), Spacing(18.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            600.0F)
+                .With(Padding(EdgeInsets::All(16.0F)), Spacing(18.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F)),
     }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(colors.background));
 

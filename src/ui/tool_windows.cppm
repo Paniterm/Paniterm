@@ -11,6 +11,7 @@ namespace ps = paniterm::session;
 
 namespace paniterm::ui {
 
+// 工具窗口与主窗口共享 Huxer 主题和用户字体
 [[huxerui::composable]]
 View ToolWindowRoot(
     State<ps::AppSettings> settings_state,
@@ -24,6 +25,7 @@ View ToolWindowRoot(
                    : UseSystemThemeBrightness());
     const WindowHandle self_window = UseWindow();
     const PanitermFonts fonts = ResolvePanitermFonts(current);
+    const ThemeSpec theme = BuildPanitermThemeSpec(brightness, fonts);
 
     Environment env;
     env.Set(fonts);
@@ -33,14 +35,14 @@ View ToolWindowRoot(
 
     return ProvideEnvironment(
         std::move(env),
-        Theme {
-            BuildPanitermThemeDefinition(brightness, fonts),
+        HuxerTheme {
+            theme,
             Column {
                 content_factory(self_window),
             }.With(
                 Grow(1.0F),
                 CrossAlign(CrossAxisAlignment::Stretch),
-                Background(BuildPanitermThemeSpec(brightness, fonts).colors.surface_container_low)),
+                Background(theme.colors.background)),
         });
 }
 

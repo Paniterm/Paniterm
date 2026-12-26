@@ -13,8 +13,8 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
-import paniterm.ui.palette;
 import paniterm.ui.segmented_bar;
+import paniterm.ui.palette;
 
 using namespace huxerui;
 namespace ht = huxerui::terminal;
@@ -50,7 +50,7 @@ std::string FormatTunnelBrief(const pssh::SshTunnelRule& r) {
 View InfoKvRow(StringResource key, View value_view) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     View val = value_view;
     return Row {
         Text(key)
@@ -65,7 +65,7 @@ View InfoKvRow(StringResource key, View value_view) {
 View ReservedMetricRow(StringResource label) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     return Column {
         Row {
             Text(label)
@@ -81,17 +81,17 @@ View ReservedMetricRow(StringResource label) {
     }.With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
-IconGlyph SessionGlyph(ps::SessionKind kind) noexcept {
+ImageResource SessionGlyph(ps::SessionKind kind) noexcept {
     switch (kind) {
-        case ps::SessionKind::Ssh: return IconGlyph::Connect;
-        case ps::SessionKind::Sftp: return IconGlyph::Sftp;
-        case ps::SessionKind::Serial: return IconGlyph::Serial;
-        case ps::SessionKind::Container: return IconGlyph::Container;
-        case ps::SessionKind::TlsTcp: return IconGlyph::Lock;
-        case ps::SessionKind::UnixSocket: return IconGlyph::Socket;
+        case ps::SessionKind::Ssh: return app::images::icon_connect;
+        case ps::SessionKind::Sftp: return app::images::icon_sftp;
+        case ps::SessionKind::Serial: return app::images::icon_serial;
+        case ps::SessionKind::Container: return app::images::icon_container;
+        case ps::SessionKind::TlsTcp: return app::images::icon_lock;
+        case ps::SessionKind::UnixSocket: return app::images::icon_socket;
         case ps::SessionKind::Telnet:
-        case ps::SessionKind::RawTcp: return IconGlyph::Network;
-        default: return IconGlyph::Terminal;
+        case ps::SessionKind::RawTcp: return app::images::icon_network;
+        default: return app::images::icon_terminal;
     }
 }
 
@@ -117,7 +117,7 @@ export View SessionSidebar(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const bool is_zh = UseString(app::strings::session_uptime) != "Uptime";
     const ApplicationHandle application = UseApplication();
     const ToastHandle toast = UseToast();
@@ -155,7 +155,7 @@ export View SessionSidebar(
                             .LineLimit(1)
                             .With(Grow(1.0F)),
                         IconActionButton(
-                            IconGlyph::Copy,
+                            app::images::icon_copy,
                             app::strings::home_copy_ip,
                             [application, toast, host_ip] {
                                 if (auto cb = application.Clipboard()) {
@@ -200,7 +200,7 @@ export View SessionSidebar(
                         Spacer().With(Grow(1.0F)),
                         (callbacks.on_refresh_latency || callbacks.on_refresh_sysinfo)
                             ? IconActionButton(
-                                  IconGlyph::Refresh,
+                                  app::images::icon_refresh,
                                   app::strings::home_probe_latency,
                                   [on_lat = callbacks.on_refresh_latency, on_sys = callbacks.on_refresh_sysinfo] {
                                       if (on_lat) on_lat();
@@ -232,7 +232,7 @@ export View SessionSidebar(
                                 pal.success_container),
                             Spacer().With(Grow(1.0F)),
                             IconActionButton(
-                                IconGlyph::Copy,
+                                app::images::icon_copy,
                                 app::strings::system_ssh_copy_fp,
                                 [application, toast, fp = active_tab.host_key_fingerprint] {
                                     if (auto cb = application.Clipboard()) {
@@ -297,7 +297,7 @@ export View SessionSidebar(
         // 卡片 2：系统面板（按用户要求作为预留区域，仅渲染结构占位，不发起远端采样）
         View sys_reserved_card = Column {
             Row {
-                GlyphIcon(IconGlyph::Pulse, 14.0F, pal.text_muted),
+                GlyphIcon(app::images::icon_pulse, 14.0F, pal.text_muted),
                 Text(app::strings::session_sys_panel)
                     .Style({fonts.Ui(12.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                     .LineLimit(1)
@@ -332,7 +332,7 @@ export View SessionSidebar(
             cards.push_back(
                 Column {
                     Row {
-                        GlyphIcon(IconGlyph::Network, 14.0F, colors.primary),
+                        GlyphIcon(app::images::icon_network, 14.0F, colors.primary),
                         Text(app::strings::session_active_tunnels)
                             .Style({fonts.Ui(12.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                             .LineLimit(1)
@@ -346,7 +346,7 @@ export View SessionSidebar(
                         ? View(CompactToolButton(
                                    app::strings::session_manage_tunnels,
                                    callbacks.on_open_tunnels,
-                                   IconGlyph::Network))
+                                   app::images::icon_network))
                         : View{},
                 }.With(
                     Padding(EdgeInsets::All(12.0F)),
@@ -359,8 +359,7 @@ export View SessionSidebar(
 
         tab_body = ScrollPane(
             Column(std::move(cards))
-                .With(Padding(EdgeInsets::All(10.0F)), Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            520.0F)
+                .With(Padding(EdgeInsets::All(10.0F)), Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F));
     } else if (cur.active_tab == 1U) {
         std::vector<View> tun_items;
@@ -436,8 +435,7 @@ export View SessionSidebar(
         }
         tab_body = ScrollPane(
             Column(std::move(tun_items))
-                .With(Padding(EdgeInsets::All(10.0F)), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            420.0F)
+                .With(Padding(EdgeInsets::All(10.0F)), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F));
     } else {
         std::vector<View> host_items;
@@ -502,26 +500,14 @@ export View SessionSidebar(
         }
 
         tab_body = Column {
-            Row {
-                GlyphIcon(IconGlyph::Search, 13.5F, pal.text_muted),
-                TextField(cur.host_search)
-                    .Placeholder(app::strings::field_search)
-                    .Variant(TextFieldVariant::Standard)
-                    .OnChanged([state](const TextEditingValue& v) {
-                        state.Update([v](SessionSidebarState& s) { s.host_search = v; });
-                    })
-                    .With(Grow(1.0F)),
-            }.With(
-                Frame{.height = 30.0F},
-                Padding(EdgeInsets::Symmetric(9.0F, 0.0F)),
-                Spacing(6.0F),
-                CrossAlign(CrossAxisAlignment::Center),
-                CornerRadius(7.0F),
-                Background(pal.input_bg),
-                Border{pal.border_default, 1.0F}),
+            TextField(cur.host_search)
+                .LeadingIcon(app::images::icon_search)
+                .Placeholder(app::strings::field_search)
+                .OnChanged([state](const TextEditingValue& v) {
+                    state.Update([v](SessionSidebarState& s) { s.host_search = v; });
+                }),
             ScrollPane(
-                Column(std::move(host_items)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-                440.0F)
+                Column(std::move(host_items)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)))
                 .With(Grow(1.0F)),
         }.With(Grow(1.0F), Padding(EdgeInsets::All(10.0F)), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
@@ -537,27 +523,12 @@ export View SessionSidebar(
 
     return Column {
         Row {
-            CapsuleSegmentedBar(
-                std::vector<CapsuleSegmentItem>{
-                    {.label = app::strings::session_tab_overview},
-                    {.label = app::strings::session_tab_tunnels},
-                    {.label = app::strings::session_tab_hosts},
-                },
+            SegmentedBar(
+                {app::strings::session_tab_overview, app::strings::session_tab_tunnels, app::strings::session_tab_hosts},
                 cur.active_tab,
-                switch_sidebar_tab,
-                CapsuleBarStyle{
-                    .tone = CapsuleBarTone::Accent,
-                    .expand = true,
-                    .item_height = 26.0F,
-                    .font_size = 12.0F,
-                    .track_padding = 2.0F,
-                    .item_gap = 2.0F,
-                    .horizontal_padding = 6.0F,
-                    .corner_radius = 6.0F,
-                })
+                switch_sidebar_tab)
                 .With(Grow(1.0F)),
         }.With(
-            Frame{.height = 38.0F},
             Padding(EdgeInsets::Symmetric(6.0F, 4.0F)),
             CrossAlign(CrossAxisAlignment::Center),
             Background(pal.panel_bg)),

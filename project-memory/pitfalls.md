@@ -7,8 +7,13 @@
 - **处理**：在 [mcpp.toml](../mcpp.toml) 的 Linux workspace 显式声明 `xim:glib` 与 `xim:fontconfig`，并在 [build.mcpp](../build.mcpp) 通过 `link_linux_xpkg_closure()` 追加 `-L` 与 `-Wl,-rpath`。
 
 ## 2. `huxerui.huxerui` 补丁变体冲突与 macOS `mcpp test`
-- **原因**：`mcpp` 要求同一构建图中指向同一依赖的所有边必须拥有相同的 `patches`，故根 `mcpp.toml` 不能单边挂载补丁。此外在 macOS 上，`huxerui.rules@0.5.5` 会无条件读取 `graph.json` 中的 `paniterm` app 目标并生成 `${mcpp.target_file:paniterm}` bundle 边，但 `mcpp test` 激活的目标集合仅包含测试目标，从而触发 `unknown target(s): paniterm`。
-- **处理**：在 [build.mcpp](../build.mcpp) 中识别 macOS 测试构建（`MCPP_DEP_MCPPLIBS_MTEST_DIR` 非空），临时将测试用 `graph-test.json` 副本中的根包 `targets` 置空后再调用 `configure()`，保留 `hcg`/`hrc` 同时跳过缺失的 app bundle 步骤；`mcpp build` 与打包流程不受影响。
+- HuxerUI 0.9.5 的 `files_below()` 会让 Git 依赖监听包外的 SDK 资源目录，触发 `which leaves the package`。[资源构建补丁](../patches/huxerui-resources.patch) 只为包内资源注册目录监听，外部资源文件仍作为 `hrc` 的显式输入。
+- HuxerUI 0.9.5 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
+- HuxerUI 0.9.5 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
+- HuxerUI 0.9.5 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。
+- [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，补丁通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
+- `huxerui.rules` 0.9.5 在 macOS 上根据 `graph.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
+- Windows 上用临时 `USERPROFILE` 隔离启动时，需在临时目录内创建 `AppData\Local`。SDK 通过 `SHGetKnownFolderPath` 查询该目录，仅设置 `LOCALAPPDATA` 会导致启动时报 `could not resolve Local App Data`。
 
 ## 3. Linux 下 `compat.libssh2` 静态 `zlib` 与运行时 `libz.so.1` 符号重叠
 - **现象**：若启用 `compat.libssh2` 默认 `zlib` 特性，静态 `compat.zlib@1.3.2` 会与 Linux GTK4 运行时加载的 `libz.so.1` 产生 10 个符号重叠告警。
@@ -23,8 +28,8 @@
 - **处理**：统一改用 `item.key()` 与 `item.value()`，并将 `nlohmann.json` 限制在实现单元内使用。
 
 ## 6. `huxerui.terminal` 模块生成开关、粘贴确认补丁与局部主题边界
-- **事实**：上游 `Lib-Terminal 0.1.0` 因头文件中的数字分隔符 `10'000` 触发 `strip_noncode()` 解析问题，已在包内设置 `cpp_modules_gen = false` 并手写 `modules/terminal.cppm` 导出公开实体。本仓库直接 `import huxerui.terminal;` 即可使用。
-- **补丁与主题注意**：`huxerui.terminal` 为本仓库单边依赖，通过 [mcpp.toml](../mcpp.toml) 挂载 [lib-terminal.patch](../patches/lib-terminal.patch) 为 `TerminalOptions` 扩展 `confirm_paste` 回调（接收待粘贴文本与接收修改后文本的提交回调），使多行粘贴确认接入可编辑多行等宽输入框与双语资源。此外在 `TerminalCanvasView` 局部隐藏 `focus_ring` 时必须使用完整的 `Theme { BuildPanitermThemeDefinition(..., false), ... }`，不可使用裸 `ProvideEnvironment(ThemeSpec, ...)`，否则 HuxerUI `FindThemeStyleValue` 遇到裸 `ThemeSpec` 边界会停止向上查找并令子树内的 `DialogStyle` / `MenuStyle` 回退为浅色默认值。
+- `Lib-Terminal` 由 `huxerui.rules` 根据公开头文件生成 `modules/terminal.cppm`，项目直接 `import huxerui.terminal;`。升级时应核对 Git 提交中的 SDK 约束，单看库版本号 `0.1.0` 无法区分适配的 SDK。
+- **补丁与主题注意**：`huxerui.terminal` 为本仓库单边依赖，通过 [mcpp.toml](../mcpp.toml) 挂载 [lib-terminal.patch](../patches/lib-terminal.patch) 为 `TerminalOptions` 扩展 `confirm_paste` 回调（接收待粘贴文本与接收修改后文本的提交回调），使多行粘贴确认接入可编辑多行等宽输入框与双语资源。此外在 `TerminalCanvasView` 局部隐藏 `focus_ring` 时必须使用完整的 `Theme { TerminalThemeDefinition(theme), ... }`，不可使用裸 `ProvideEnvironment(ThemeSpec, ...)`，否则 HuxerUI `FindThemeStyleValue` 遇到裸 `ThemeSpec` 边界会停止向上查找并令子树内的 `DialogStyle` / `MenuStyle` 回退为浅色默认值。
 
 ## 7. `compat.libssh2`（`compat.mbedtls` 后端）密钥算法支持边界
 - **事实**：`compat.libssh2@1.11.1` 内置 `mbedtls` 加密后端编译期配置为 `LIBSSH2_RSA = 1`、`LIBSSH2_ECDSA = 1`、`LIBSSH2_ED25519 = 0`。
@@ -40,6 +45,6 @@
   - 在 [platform/linux/main.cpp](../platform/linux/main.cpp) 的 GUI 启动路径中调用 `g_set_prgname("paniterm")`（对齐桌面 `app_id`/`WM_CLASS` 图标），并通过 `HasBundledGtk()` 检测到邻近 `../lib/libgtk-4.so.1` 存在（即 `self-contained` 便携模式）且 `GDK_BACKEND` 未显式指定、`DISPLAY` 存在时默认设置 `GDK_BACKEND=x11,wayland`（规避捆绑 `libgtk-4.so.1` 崩溃，而 `--mode system` 使用宿主机系统 GTK4 时保留原生 Wayland），同时将未设置的 `GIO_MODULE_DIR` 指向首个存在的 64 位目录（`/usr/lib/x86_64-linux-gnu/gio/modules` 或 `/usr/lib64/gio/modules`）。
   - 在 [package_desktop.py](../.github/scripts/package_desktop.py) 的 `linux_runtime()` 对 `self-contained` 便携包捆绑的 `lib/**/*.so*` 执行 `strip --strip-debug` 剥离约 `34.82 MiB` DWARF 调试段并在 `refresh_metadata()` 自动重算 `mcpp-package.json` 校验和；而 [package_linux.py](../.github/scripts/package_linux.py) 构建的 `.deb`/`.rpm` 已采用 `mcpp --mode system` 并在 [build.mcpp](../build.mcpp) 声明宿主机包依赖（注：当前 `mcpp` 仍绑定 `xim-x-glibc 2.44`，故 `--mode system` 原生 `.deb`/`.rpm` 现阶段需宿主具备 `glibc >= 2.43` 与 `gtk4 >= 4.14`，后续待 `HuxerUI` 支持 `--sysroot path:/` 后向下兼容老发行版）。
 
-## 10. `Lib-DeviceIO` 上游编译宏与串口能力边界
-- **现象**：上游 `HuxerUI/Lib-DeviceIO` 存在三处跨平台编译问题：(1) `build.mcpp` 在 Windows 下向 Clang 传递 MSVC 风格 `/DDEVICEIO_USB_BACKEND` 导致扫描依赖失败；(2) `src/usb_transport.cpp` 包含 `<libusb.h>` 前未定义 `NOMINMAX`，导致 Windows 下 `std::min` / `std::max` 被 `<windows.h>` 宏展开报错；(3) `third_party/libusb/config.h` 在非 Android Linux 分支遗漏 `#define HAVE_CLOCK_GETTIME 1` 导致链接缺符号。此外，`Lib-DeviceIO` 仅提供 `EnumerateAsync()` + `OpenAsync(SerialPortId, SerialSettings)`，仅枚举硬件串口（不支持 `/dev/pts/*` 等伪终端路径直连），且 `SerialSettings` 不支持 `1.5` 停止位与软/硬流控。
-- **处理**：由于 `Lib-DeviceIO` 在本项目中为单边依赖（无双变体冲突），通过 [mcpp.toml](../mcpp.toml) 挂载 [lib-deviceio.patch](../patches/lib-deviceio.patch) 统一修正为 `-DDEVICEIO_USB_BACKEND`、补充 `NOMINMAX` 并补齐 `HAVE_CLOCK_GETTIME`；因仓库 `.gitattributes` 约定 `*.patch text eol=lf`，[desktop.yml](../.github/workflows/desktop.yml) 在 Windows 下克隆依赖前先执行 `git config --global core.autocrlf false`，防止 CRLF 导致 `mcpp` 补丁行尾不匹配；串口 UI 移除 `1.5` 停止位与流控选项并在 `ValidateSerialConfig` 中显式拒绝不支持参数。
+## 10. `Lib-DeviceIO` 编译与串口能力边界
+- [mcpp.lock](../mcpp.lock) 锁定的上游提交已使用 `-DDEVICEIO_USB_BACKEND`，在引入 `libusb.h` 前定义 `NOMINMAX`，并为非 Android Linux 启用 `HAVE_CLOCK_GETTIME`，无需额外补丁。
+- 串口通过 `EnumerateAsync()` 和 `OpenAsync(SerialPortId, SerialSettings)` 访问，不能直接打开 `/dev/pts/*` 路径。`SerialSettings` 仅支持 1 或 2 个停止位，不支持软硬件流控。串口 UI 与 `ValidateSerialConfig` 遵循相同限制。

@@ -533,6 +533,7 @@ export void StartUploadFiles(
     }
 }
 
+// 将单个远端文件下载到临时目录，保存成功后再标记传输完成
 export void StartDownloadEntry(
     const std::shared_ptr<pssh::SftpClient>& sftp,
     const std::shared_ptr<SftpBrowserStore>& store,
@@ -617,9 +618,10 @@ export void StartDownloadEntry(
 
         bool saved = false;
         if (picker && picker->CanSaveFiles()) {
-            saved = co_await picker->SaveFileAsync(
+            const auto result = co_await picker->SaveFileAsync(
                 temp_file,
                 SaveFileOptions{.suggested_name = entry.name});
+            saved = result.saved;
         } else {
             const File downloads_dir = dirs.data_directory.Child("downloads");
             (void)co_await downloads_dir.CreateDirectoriesAsync();

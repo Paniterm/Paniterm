@@ -5,7 +5,7 @@ import huxerui;
 import app.resources;
 import paniterm.ui.icons;
 import paniterm.ui.palette;
-import paniterm.ui.segmented_bar;
+import paniterm.ui.theme;
 
 using namespace huxerui;
 
@@ -31,13 +31,8 @@ export enum class IconButtonSize {
     Field,
 };
 
-export struct GlyphSegmentItem {
-    std::optional<IconGlyph> icon;
-    StringVariant label;
-};
-
 export struct DropdownOption {
-    std::optional<IconGlyph> icon;
+    std::optional<ImageResource> icon;
     std::optional<Color> icon_color;
     std::string label;
     std::string key;
@@ -48,371 +43,88 @@ Color WithColorAlpha(Color c, float alpha) noexcept {
     return c;
 }
 
-// 用 VirtualList 替代 ScrollView，滚动偏移在布局阶段通过 node.offset 应用而不触发
-// children_transform，从而规避 HuxerUI Linux 端 gtk_snapshot_transform_matrix 在 GTK4 Cairo 下涂洋红的缺陷
-export View ScrollPane(View content, float estimated_extent = 480.0F) {
-    auto shared = std::make_shared<View>(std::move(content));
-    return VirtualList(std::size_t{1}, [shared](std::size_t) -> View {
-        View item = *shared;
-        return std::move(item).Key("scroll_body");
-    })
-        .EstimatedItemExtent(estimated_extent)
-        .CacheExtent(10000.0F)
+// 表单和标签栏共享 SDK 的单轴滚动行为，按需构建的大列表单独使用 VirtualList
+export ScrollView ScrollPane(View content, Axis axis = Axis::Vertical) {
+    return ScrollView(std::move(content))
+        .ScrollAxis(axis)
         .With(
-            CrossAlign(CrossAxisAlignment::Stretch),
+            CrossAlign(axis == Axis::Vertical ? CrossAxisAlignment::Stretch : CrossAxisAlignment::Center),
             ScrollBar{},
-            ScrollPhysics{.overscroll_enabled = false});
+            ScrollPhysics{.overscroll = OverscrollMode::Disabled});
 }
 
-// 水平方向无 children_transform 滚动容器，供标签栏等横向滚动区域使用
-export View HorizontalScrollPane(View content, float estimated_extent = 480.0F) {
-    auto shared = std::make_shared<View>(std::move(content));
-    return VirtualList(std::size_t{1}, [shared](std::size_t) -> View {
-        View item = *shared;
-        return std::move(item).Key("hscroll_body");
-    })
-        .ScrollAxis(Axis::Horizontal)
-        .EstimatedItemExtent(estimated_extent)
-        .CacheExtent(10000.0F)
-        .With(
-            CrossAlign(CrossAxisAlignment::Center),
-            ScrollBar{},
-            ScrollPhysics{.overscroll_enabled = false});
-}
-
-// 统一的无外部 SVG 依赖图标按钮，覆盖紧凑行内、工具栏与表单附属三种规格
+// 图标按钮沿用 SDK 的交互和语义，仅为紧凑行、激活态和危险操作覆盖局部样式
 [[huxerui::composable]]
 export View IconActionButton(
-    IconGlyph glyph,
+    ImageResource icon,
     StringResource label,
     std::function<void()> on_click,
     IconButtonSize size = IconButtonSize::Toolbar,
     bool active = false,
     bool enabled = true,
     bool danger = false) {
-    const ThemeSpec& theme = UseTheme();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const std::string label_str = UseString(label);
+    const auto& colors = UseTheme().colors;
+    const auto& defaults = UseEnvironment<IconButtonStyle>();
+    View button = IconButton(icon, label)
+        .OnClick(std::move(on_click))
+        .With(Enabled(enabled), Tooltip(label));
+    if (size != IconButtonSize::Compact && !active && !danger) {
+        return button;
+    }
 
-    float box_size = 30.0F;
-    float icon_size = 15.5F;
-    float radius = 6.0F;
+    IconButtonStyle style = defaults;
     if (size == IconButtonSize::Compact) {
-        box_size = 22.0F;
-        icon_size = 12.5F;
-        radius = 5.0F;
-    } else if (size == IconButtonSize::Field) {
-        box_size = 36.0F;
-        icon_size = 15.5F;
-        radius = theme.shapes.small;
+        style.minimum_interactive_size = 22.0F;
+        style.state_layer_size = 22.0F;
+        style.icon_size = 12.5F;
     }
-
-    Color fg = active ? colors.on_primary_container : colors.on_surface_variant;
-    if (!enabled) {
-        fg = WithColorAlpha(colors.on_surface_variant, 0.34F);
-    }
-
-    Color bg = Color::Transparent();
-    Color border_col = Color::Transparent();
     if (active) {
-        bg = colors.primary_container;
-        border_col = WithColorAlpha(colors.primary, 0.38F);
-    } else if (size == IconButtonSize::Field) {
-        bg = colors.surface_container;
-        border_col = pal.border_default;
+        style.normal.background = colors.primary_container;
+        style.normal.foreground = colors.on_primary_container;
+    } else if (danger) {
+        style.normal.foreground = colors.error;
     }
 
-    const Color hover_fill = danger
-        ? WithColorAlpha(colors.error, 0.16F)
-        : (active ? WithColorAlpha(colors.primary, 0.14F) : WithColorAlpha(colors.on_surface, 0.08F));
-    const Color press_fill = danger
-        ? WithColorAlpha(colors.error, 0.24F)
-        : WithColorAlpha(colors.on_surface, 0.14F);
-
-    return Row {
-        GlyphIcon(glyph, icon_size, fg),
-    }.With(
-        Frame{.width = box_size, .height = box_size},
-        MainAlign(MainAxisAlignment::Center),
-        CrossAlign(CrossAxisAlignment::Center),
-        CornerRadius(radius),
-        Background(bg),
-        Border{border_col, border_col.alpha > 0.0F ? 1.0F : 0.0F},
-        Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{radius}},
-            .hover = IndicationLayer{
-                .fill = hover_fill,
-                .placement = IndicationPlacement::BehindContent,
-                .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-            },
-            .press = IndicationLayer{
-                .fill = press_fill,
-                .placement = IndicationPlacement::BehindContent,
-                .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-            },
-        },
-        Enabled(enabled),
-        Focusable(enabled),
-        Tooltip(label),
-        Semantics{.role = SemanticRole::Button, .label = label_str})
-     .OnClick(std::move(on_click));
+    ThemeDefinition overrides;
+    overrides.Set(std::move(style));
+    return Theme {std::move(overrides), std::move(button)};
 }
 
-// 标题栏图文主动作按钮，使高频操作直接可辨识
-[[huxerui::composable]]
-export View ToolbarPillButton(
-    IconGlyph glyph,
-    StringResource label,
-    std::function<void()> on_click,
-    bool accent = false,
-    bool active = false,
-    bool enabled = true) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const std::string label_str = UseString(label);
-
-    const bool highlighted = accent || active;
-    Color fg = highlighted ? colors.on_primary_container : colors.on_surface;
-    if (!enabled) {
-        fg = WithColorAlpha(colors.on_surface_variant, 0.38F);
-    }
-    const Color bg = highlighted ? colors.primary_container : colors.surface_container_high;
-    const Color border_col = highlighted ? WithColorAlpha(colors.primary, 0.40F) : pal.border_default;
-
-    return Row {
-        GlyphIcon(glyph, 14.0F, fg),
-        Text(label).Style({fonts.Ui(12.5F).WithWeight(FontWeight::Medium), fg}),
-    }.With(
-        Frame{.min_height = 28.0F},
-        Padding(EdgeInsets::Symmetric(10.0F, 4.0F)),
-        Spacing(6.0F),
-        CrossAlign(CrossAxisAlignment::Center),
-        CornerRadius(theme.shapes.small),
-        Background(bg),
-        Border{border_col, 1.0F},
-        Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{theme.shapes.small}},
-            .hover = IndicationLayer{
-                .fill = highlighted ? WithColorAlpha(colors.primary, 0.14F) : WithColorAlpha(colors.on_surface, 0.07F),
-                .placement = IndicationPlacement::BehindContent,
-            },
-            .press = IndicationLayer{
-                .fill = WithColorAlpha(colors.on_surface, 0.14F),
-                .placement = IndicationPlacement::BehindContent,
-            },
-        },
-        Enabled(enabled),
-        Focusable(enabled),
-        Tooltip(label),
-        Semantics{.role = SemanticRole::Button, .label = label_str})
-     .OnClick(std::move(on_click));
-}
-
+// 工具栏统一采用主题默认尺寸
 [[huxerui::composable]]
 export View ToolbarActionButton(
-    IconGlyph glyph,
+    ImageResource icon,
     StringResource label,
     std::function<void()> on_click,
     bool active = false,
     bool enabled = true) {
-    return IconActionButton(glyph, label, std::move(on_click), IconButtonSize::Toolbar, active, enabled, false);
+    return IconActionButton(icon, label, std::move(on_click), IconButtonSize::Toolbar, active, enabled);
 }
 
-// 内嵌轨道分段选择器：委托 VSync 阻尼弹簧胶囊轨道实现丝滑切换与稳定中文字重
-[[huxerui::composable]]
-export View GlyphSegmentedBar(
-    std::vector<GlyphSegmentItem> items,
-    std::size_t selected_index,
-    std::function<void(std::size_t)> on_changed) {
-    std::vector<CapsuleSegmentItem> mapped;
-    mapped.reserve(items.size());
-    for (const auto& item : items) {
-        mapped.push_back(CapsuleSegmentItem{
-            .label = item.label,
-            .icon = item.icon,
-        });
-    }
-    return CapsuleSegmentedBar(
-        std::move(mapped),
-        selected_index,
-        std::move(on_changed),
-        CapsuleBarStyle{
-            .tone = CapsuleBarTone::Accent,
-            .expand = true,
-            .item_height = 28.0F,
-            .font_size = 12.5F,
-            .track_padding = 3.0F,
-            .item_gap = 3.0F,
-            .horizontal_padding = 8.0F,
-            .corner_radius = 6.0F,
-        });
-}
-
-// 下拉弹出列表内容：在组合期动态订阅当前主题与字体，确保弹出期间切换亮暗主题实时生效
-[[huxerui::composable]]
-View DropdownPopupContent(
-    PopupContext ctx,
-    std::vector<DropdownOption> options,
-    std::size_t safe_idx,
-    std::function<void(std::size_t)> on_changed,
-    float popup_min_width) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
-
-    std::vector<View> rows;
-    rows.reserve(options.size());
-    for (std::size_t i = 0; i < options.size(); ++i) {
-        const bool is_sel = i == safe_idx;
-        const Color fg = is_sel ? colors.on_primary_container : colors.on_surface;
-        std::vector<View> row_items;
-        if (options[i].icon.has_value()) {
-            const Color ic = is_sel
-                ? colors.on_primary_container
-                : options[i].icon_color.value_or(colors.on_surface_variant);
-            row_items.push_back(GlyphIcon(*options[i].icon, 14.5F, ic));
-        }
-        row_items.push_back(
-            Text(options[i].label)
-                .Style({fonts.Ui(13.0F).WithWeight(is_sel ? FontWeight::Medium : FontWeight::Regular), fg})
-                .LineLimit(1)
-                .With(Grow(1.0F)));
-        if (is_sel) {
-            row_items.push_back(GlyphIcon(IconGlyph::Check, 13.5F, colors.primary));
-        }
-        rows.push_back(
-            Row(std::move(row_items))
-                .With(
-                    Frame{.min_height = 34.0F},
-                    Padding(EdgeInsets::Symmetric(11.0F, 6.0F)),
-                    Spacing(8.0F),
-                    CrossAlign(CrossAxisAlignment::Center),
-                    CornerRadius(8.0F),
-                    Background(is_sel ? colors.primary_container : Color::Transparent()),
-                    Indication{
-                        .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{8.0F}},
-                        .hover = IndicationLayer{
-                            .fill = is_sel ? Color::Transparent() : WithColorAlpha(colors.primary, dark ? 0.16F : 0.10F),
-                            .border = is_sel
-                                ? std::optional<Border>{}
-                                : std::optional<Border>{Border{WithColorAlpha(colors.primary, dark ? 0.30F : 0.22F), 1.0F}},
-                            .corner_radii = CornerRadii{8.0F},
-                            .placement = IndicationPlacement::BehindContent,
-                            .enter = TweenSpec{.duration = 0.12, .easing = Easing::EaseOut},
-                            .exit = TweenSpec{.duration = 0.18, .easing = Easing::EaseOut},
-                        },
-                        .press = IndicationLayer{
-                            .fill = WithColorAlpha(colors.primary, dark ? 0.26F : 0.16F),
-                            .corner_radii = CornerRadii{8.0F},
-                            .placement = IndicationPlacement::BehindContent,
-                            .enter = TweenSpec{.duration = 0.06, .easing = Easing::EaseOut},
-                            .exit = TweenSpec{.duration = 0.14, .easing = Easing::EaseOut},
-                        },
-                    },
-                    Semantics{.role = SemanticRole::Button, .label = options[i].label, .selected = is_sel})
-                .OnClick([ctx, on_changed, i] {
-                    (void)ctx.Dismiss();
-                    if (on_changed) {
-                        on_changed(i);
-                    }
-                })
-                .Key(options[i].key.empty() ? std::to_string(i) : options[i].key));
-    }
-    return Column {
-        ScrollPane(
-            Column(std::move(rows))
-                .With(Spacing(2.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            240.0F)
-            .With(Frame{.max_height = 280.0F}),
-    }.With(
-        Frame{.min_width = popup_min_width, .max_width = 420.0F},
-        Padding(EdgeInsets::All(5.0F)),
-        CrossAlign(CrossAxisAlignment::Stretch),
-        CornerRadius(theme.shapes.medium),
-        Background(dark ? colors.surface_container_high : Color::White()),
-        Border{pal.border_default, 1.0F},
-        Shadow{Color::Rgb(0, 0, 0, dark ? 0.50F : 0.16F), {0.0F, 6.0F}, 22.0F, 0.0F},
-        ClipChildren());
-}
-
-// 自定义下拉选择器，以 Popup + Canvas 箭头替代 HuxerUI Select 内置矢量箭头，避免 GTK4 Cairo 粉色回退
+// 只提供业务选项的图文内容，弹层、选中态与键盘导航由 Select 管理
 [[huxerui::composable]]
 export View DropdownSelect(
     std::vector<DropdownOption> options,
     std::size_t selected_index,
     std::function<void(std::size_t)> on_changed,
-    std::optional<StringResource> accessible_label = std::nullopt,
-    float popup_min_width = 220.0F) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const PopupHandle popup = UsePopup();
-    const ViewHandle anchor = UseViewHandle();
-
-    const std::size_t safe_idx =
-        options.empty() ? 0U : std::min(selected_index, options.size() - 1U);
-    const std::string current_label = options.empty() ? std::string{} : options[safe_idx].label;
-    const std::string semantics_label = accessible_label.has_value() ? UseString(*accessible_label) : current_label;
-
-    std::vector<View> trigger_children;
-    if (!options.empty() && options[safe_idx].icon.has_value()) {
-        const Color icon_col = options[safe_idx].icon_color.value_or(colors.primary);
-        trigger_children.push_back(GlyphIcon(*options[safe_idx].icon, 15.0F, icon_col));
-    }
-    trigger_children.push_back(
-        Text(current_label)
-            .Style({fonts.Ui(13.0F).WithWeight(FontWeight::Medium), colors.on_surface})
-            .LineLimit(1)
-            .With(Grow(1.0F)));
-    trigger_children.push_back(GlyphIcon(IconGlyph::ChevronDown, 14.0F, colors.on_surface_variant));
-
-    return Row(std::move(trigger_children))
-        .With(
-            anchor,
-            Frame{.min_height = 36.0F},
-            Padding(EdgeInsets::Symmetric(11.0F, 7.0F)),
-            Spacing(8.0F),
-            CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(theme.shapes.small),
-            Background(pal.input_bg),
-            Border{pal.border_default, 1.0F},
-            Indication{
-                .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{theme.shapes.small}},
-                .hover = IndicationLayer{
-                    .fill = WithColorAlpha(colors.on_surface, 0.05F),
-                    .placement = IndicationPlacement::BehindContent,
-                },
-                .press = IndicationLayer{
-                    .fill = WithColorAlpha(colors.on_surface, 0.10F),
-                    .placement = IndicationPlacement::BehindContent,
-                },
-            },
-            Focusable(true),
-            Semantics{.role = SemanticRole::Button, .label = semantics_label})
-        .OnClick([popup, anchor, options = std::move(options), safe_idx, on_changed, popup_min_width]() {
-            if (options.empty()) {
-                return;
+    StringResource accessible_label) {
+    const auto& style = UseEnvironment<SelectStyle>();
+    const Color fallback = UseTheme().colors.on_surface_variant;
+    return Select(
+        std::move(options),
+        selected_index,
+        [fallback, spacing = style.content_spacing](const DropdownOption& option) -> View {
+            if (!option.icon) {
+                return Text(option.label).LineLimit(1).Key(option.key);
             }
-            popup.Show(
-                anchor,
-                [options, safe_idx, on_changed, popup_min_width](PopupContext ctx) -> View {
-                    return DropdownPopupContent(ctx, options, safe_idx, on_changed, popup_min_width);
-                },
-                PopupOptions{
-                    .placement = AnchorPlacement{AnchorSide::Below, AnchorAlignment::Start},
-                    .gap = 4.0F,
-                    .dismiss_on_outside_press = true,
-                    .dismiss_on_cancel = true,
-                });
-        });
+            return Row {
+                GlyphIcon(*option.icon, 15.0F, option.icon_color.value_or(fallback)),
+                Text(option.label).LineLimit(1).With(Grow(1.0F)),
+            }.With(Spacing(spacing), CrossAlign(CrossAxisAlignment::Center))
+             .Key(option.key);
+        })
+        .Label(accessible_label)
+        .OnChanged(std::move(on_changed));
 }
 
 [[huxerui::composable]]
@@ -446,22 +158,16 @@ export View ProtocolBadge(std::string text, Color fg, Color bg) {
         Background(bg));
 }
 
+// 自定义对话框沿用 SDK 的面板、阴影和内边距
 [[huxerui::composable]]
 export View DialogCard(View content, std::optional<EdgeInsets> padding = std::nullopt) {
-    const ThemeSpec& theme = UseTheme();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
-    View body = content;
+    const DialogStyle& style = UseEnvironment<DialogStyle>();
     return Column {
-        body,
+        std::move(content),
     }.With(
-        Padding(padding.value_or(EdgeInsets::All(20.0F))),
+        Padding(padding.value_or(style.content_padding)),
         CrossAlign(CrossAxisAlignment::Stretch),
-        Background(colors.surface_container_high),
-        CornerRadius(theme.shapes.large),
-        Border{pal.border_default, 1.0F},
-        Shadow{Color::Rgb(0, 0, 0, dark ? 0.56F : 0.20F), {0.0F, 10.0F}, 32.0F, 0.0F},
+        style.surface,
         ClipChildren());
 }
 
@@ -470,7 +176,7 @@ export View DialogHeader(
     StringVariant title,
     std::function<void()> on_close = {},
     View extra_actions = {},
-    std::optional<IconGlyph> leading_icon = std::nullopt) {
+    std::optional<ImageResource> leading_icon = std::nullopt) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
@@ -496,7 +202,7 @@ export View DialogHeader(
     }
     if (on_close) {
         row.push_back(
-            IconActionButton(IconGlyph::Close, app::strings::action_close, std::move(on_close), IconButtonSize::Toolbar));
+            IconActionButton(app::images::icon_close, app::strings::action_close, std::move(on_close), IconButtonSize::Toolbar));
     }
     return Row(std::move(row)).With(
         Frame{.min_height = 32.0F},
@@ -504,6 +210,7 @@ export View DialogHeader(
         CrossAlign(CrossAxisAlignment::Center));
 }
 
+// 根据操作类型设置按钮的常态、禁用态和交互反馈
 [[huxerui::composable]]
 export View ActionButton(
     StringVariant label,
@@ -512,65 +219,33 @@ export View ActionButton(
     bool enabled = true,
     std::optional<ViewHandle> focus_handle = std::nullopt) {
     const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
-    ButtonStyle style = UseEnvironment<ButtonStyle>();
-    style.minimum_height = 34.0F;
-    style.padding = EdgeInsets::Symmetric(14.0F, 7.0F);
-    style.corner_radii = CornerRadii{theme.shapes.small};
-
-    Color border_col = Color::Transparent();
-    if (tone == ActionTone::Primary) {
-        style.background = colors.primary;
-        style.label_style = TextStyle{fonts.Ui(13.0F).WithWeight(FontWeight::SemiBold), colors.on_primary};
-        style.disabled_background = WithColorAlpha(colors.primary, 0.36F);
-        style.disabled_label = WithColorAlpha(colors.on_primary, 0.50F);
-        style.indication = Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{theme.shapes.small}},
-            .hover = IndicationLayer{.fill = WithColorAlpha(Color::White(), dark ? 0.14F : 0.12F)},
-            .press = IndicationLayer{.fill = WithColorAlpha(Color::Black(), 0.14F)},
-        };
-    } else if (tone == ActionTone::Danger) {
-        const Color on_err = dark ? Color::Rgb(34, 8, 10) : Color::White();
-        style.background = colors.error;
-        style.label_style = TextStyle{fonts.Ui(13.0F).WithWeight(FontWeight::SemiBold), on_err};
-        style.disabled_background = WithColorAlpha(colors.error, 0.36F);
-        style.disabled_label = WithColorAlpha(on_err, 0.50F);
-    } else if (tone == ActionTone::Ghost) {
-        style.background = Color::Transparent();
-        style.label_style = TextStyle{fonts.Ui(13.0F).WithWeight(FontWeight::Medium), colors.on_surface_variant};
-        style.disabled_background = Color::Transparent();
-        style.disabled_label = WithColorAlpha(colors.on_surface_variant, 0.38F);
-        style.indication = Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{theme.shapes.small}},
-            .hover = IndicationLayer{.fill = WithColorAlpha(colors.on_surface, 0.07F)},
-            .press = IndicationLayer{.fill = WithColorAlpha(colors.on_surface, 0.13F)},
-        };
-    } else {
-        style.background = dark ? colors.surface_container : colors.surface_container_low;
-        style.label_style = TextStyle{fonts.Ui(13.0F).WithWeight(FontWeight::Medium), colors.on_surface};
-        style.disabled_background = WithColorAlpha(colors.on_surface, 0.04F);
-        style.disabled_label = WithColorAlpha(colors.on_surface, 0.36F);
-        style.indication = Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{theme.shapes.small}},
-            .hover = IndicationLayer{.fill = WithColorAlpha(colors.on_surface, 0.07F)},
-            .press = IndicationLayer{.fill = WithColorAlpha(colors.on_surface, 0.13F)},
-        };
-        border_col = enabled ? pal.border_default : pal.border_subtle;
-    }
-
+    const DialogStyle& dialog = UseEnvironment<DialogStyle>();
     View btn = Button(std::move(label))
         .OnClick(std::move(on_click))
-        .With(
-            Enabled(enabled),
-            CornerRadius(theme.shapes.small),
-            Border{border_col, border_col.alpha > 0.0F ? 1.0F : 0.0F});
+        .With(Enabled(enabled));
     if (focus_handle.has_value()) {
         btn = std::move(btn).With(*focus_handle);
     }
-    return ProvideEnvironment(style, std::move(btn));
+    if (!enabled || tone == ActionTone::Primary) {
+        return btn;
+    }
+
+    SurfaceStyle surface;
+    surface.shadow = Shadow{Color::Transparent()};
+    if (tone == ActionTone::Danger) {
+        surface.background = theme.colors.error;
+        surface.foreground = theme.brightness == ThemeBrightness::Dark
+            ? theme.colors.background
+            : theme.colors.on_primary;
+    } else {
+        surface.background = dialog.negative_action_background;
+        surface.foreground = dialog.negative_action_style.foreground;
+        if (tone == ActionTone::Secondary) {
+            surface.border = dialog.negative_action_border;
+        }
+        btn = std::move(btn).With(dialog.negative_action_indication);
+    }
+    return std::move(btn).With(surface);
 }
 
 [[huxerui::composable]]
@@ -658,7 +333,7 @@ View ConfirmDialogContent(
             std::move(title),
             [ctx] { (void)ctx.Dismiss(); },
             {},
-            danger ? std::optional<IconGlyph>{IconGlyph::Shield} : std::nullopt),
+            danger ? std::optional<ImageResource>{app::images::icon_shield} : std::nullopt),
         Text(std::move(message)).Style({fonts.Ui(13.0F), theme.colors.on_surface_variant}),
         DialogActionsBar({
             ActionButton(std::move(cancel_label), [ctx] { (void)ctx.Dismiss(); }, ActionTone::Ghost),
@@ -749,7 +424,7 @@ export View SettingSwitchRow(
 export View SettingSectionGroup(StringVariant title, std::vector<View> rows) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     std::vector<View> card_children;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (i > 0) {
@@ -803,7 +478,7 @@ export View LatencyBadge(std::optional<int> rtt_ms, bool probing = false) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
 
     if (probing && !rtt_ms.has_value()) {
         return Row {
@@ -836,59 +511,21 @@ export View LatencyBadge(std::optional<int> rtt_ms, bool probing = false) {
     }.With(Spacing(5.0F), CrossAlign(CrossAxisAlignment::Center));
 }
 
-// 紧凑型文字/图文按钮，供列表操作列与会话子工具栏保持 26px 对齐高度
+// 列表操作和会话工具栏共享紧凑尺寸，选中状态由调用方控制
 [[huxerui::composable]]
 export View CompactToolButton(
     StringVariant label,
     std::function<void()> on_click,
-    std::optional<IconGlyph> glyph = std::nullopt,
+    std::optional<ImageResource> icon = std::nullopt,
     bool active = false,
     bool enabled = true) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const std::string label_str = UseString(label);
-
-    Color fg = active ? pal.accent_text : colors.on_surface_variant;
-    if (!enabled) fg = WithColorAlpha(colors.on_surface_variant, 0.36F);
-    const Color bg = active ? pal.accent_soft : Color::Transparent();
-    const Color border_col = active ? pal.accent_border : pal.border_default;
-
-    std::vector<View> items;
-    if (glyph.has_value()) {
-        items.push_back(GlyphIcon(*glyph, 13.0F, fg));
-    }
-    items.push_back(
-        Text(std::move(label))
-            .Style({fonts.Ui(11.5F).WithWeight(FontWeight::Medium), fg})
-            .LineLimit(1));
-
-    // 不可设置 MainAlign(Center)：HuxerUI 中非 Start 主轴对齐的 Row 会占满父容器剩余宽度，导致工具栏按钮被拉满并挤掉同排控件
-    return Row(std::move(items))
-        .With(
-            Frame{.height = 26.0F},
-            Padding(EdgeInsets::Symmetric(10.0F, 0.0F)),
-            Spacing(5.0F),
-            CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(6.0F),
-            Background(bg),
-            Border{border_col, 1.0F},
-            Indication{
-                .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.0F}},
-                .hover = IndicationLayer{
-                    .fill = active ? WithColorAlpha(colors.primary, 0.14F) : WithColorAlpha(colors.on_surface, 0.06F),
-                    .placement = IndicationPlacement::BehindContent,
-                },
-                .press = IndicationLayer{
-                    .fill = WithColorAlpha(colors.on_surface, 0.12F),
-                    .placement = IndicationPlacement::BehindContent,
-                },
-            },
-            Enabled(enabled),
-            Focusable(enabled),
-            Semantics{.role = SemanticRole::Button, .label = label_str, .selected = active})
-        .OnClick(std::move(on_click));
+    const auto& style = UseEnvironment<ChipStyle>();
+    const auto& fonts = UseEnvironment<PanitermFonts>();
+    View action = icon ? Chip(*icon, std::move(label), active) : Chip(std::move(label), active);
+    return Theme {
+        CompactChipTheme(style, fonts.Ui(11.5F).WithWeight(FontWeight::Medium)),
+        std::move(action).OnClick(std::move(on_click)).With(Enabled(enabled)),
+    };
 }
 
 } // namespace paniterm::ui

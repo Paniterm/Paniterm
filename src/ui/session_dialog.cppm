@@ -14,6 +14,7 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -97,17 +98,17 @@ bool ValidateDialogForm(const QuickConnectForm& f) {
 struct ProtoChoice {
     ps::SessionProtocol proto;
     StringResource label;
-    IconGlyph icon;
+    ImageResource icon;
     std::string_view default_port;
 };
 
 Color ProtoAccentColor(ps::SessionProtocol p, const ColorScheme& colors, const PanitermPalette& pal) noexcept {
     switch (p) {
         case ps::SessionProtocol::Ssh: return colors.primary;
-        case ps::SessionProtocol::Sftp: return pal.accent_cyan;
+        case ps::SessionProtocol::Sftp: return colors.on_tertiary_container;
         case ps::SessionProtocol::Serial: return pal.warning;
-        case ps::SessionProtocol::TlsTcp: return pal.accent_violet;
-        case ps::SessionProtocol::Container: return pal.accent_cyan;
+        case ps::SessionProtocol::TlsTcp: return colors.on_primary_container;
+        case ps::SessionProtocol::Container: return colors.on_tertiary_container;
         case ps::SessionProtocol::Wsl: return pal.success;
         default: return colors.secondary;
     }
@@ -115,19 +116,19 @@ Color ProtoAccentColor(ps::SessionProtocol p, const ColorScheme& colors, const P
 
 std::vector<ProtoChoice> VisibleProtoChoices(ps::SessionProtocol current_proto) {
     std::vector<ProtoChoice> choices{
-        {ps::SessionProtocol::Ssh, app::strings::proto_ssh, IconGlyph::Connect, {}},
-        {ps::SessionProtocol::Sftp, app::strings::proto_sftp, IconGlyph::Sftp, {}},
-        {ps::SessionProtocol::Serial, app::strings::proto_serial, IconGlyph::Serial, {}},
-        {ps::SessionProtocol::Telnet, app::strings::proto_telnet, IconGlyph::Network, "23"},
-        {ps::SessionProtocol::RawTcp, app::strings::proto_tcp, IconGlyph::Network, "9000"},
-        {ps::SessionProtocol::TlsTcp, app::strings::proto_tls, IconGlyph::Lock, "443"},
-        {ps::SessionProtocol::UnixSocket, app::strings::proto_unix, IconGlyph::Socket, {}},
-        {ps::SessionProtocol::Container, app::strings::proto_container, IconGlyph::Container, {}},
+        {ps::SessionProtocol::Ssh, app::strings::proto_ssh, app::images::icon_connect, {}},
+        {ps::SessionProtocol::Sftp, app::strings::proto_sftp, app::images::icon_sftp, {}},
+        {ps::SessionProtocol::Serial, app::strings::proto_serial, app::images::icon_serial, {}},
+        {ps::SessionProtocol::Telnet, app::strings::proto_telnet, app::images::icon_network, "23"},
+        {ps::SessionProtocol::RawTcp, app::strings::proto_tcp, app::images::icon_network, "9000"},
+        {ps::SessionProtocol::TlsTcp, app::strings::proto_tls, app::images::icon_lock, "443"},
+        {ps::SessionProtocol::UnixSocket, app::strings::proto_unix, app::images::icon_socket, {}},
+        {ps::SessionProtocol::Container, app::strings::proto_container, app::images::icon_container, {}},
     };
     if constexpr (mcpplibs::os::is_windows) {
-        choices.push_back({ps::SessionProtocol::Wsl, app::strings::proto_wsl, IconGlyph::Terminal, {}});
+        choices.push_back({ps::SessionProtocol::Wsl, app::strings::proto_wsl, app::images::icon_terminal, {}});
     } else if (current_proto == ps::SessionProtocol::Wsl) {
-        choices.push_back({ps::SessionProtocol::Wsl, app::strings::proto_wsl, IconGlyph::Terminal, {}});
+        choices.push_back({ps::SessionProtocol::Wsl, app::strings::proto_wsl, app::images::icon_terminal, {}});
     }
     return choices;
 }
@@ -145,7 +146,7 @@ View SessionDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const TaskScope tasks = UseTaskScope();
     const ToastHandle toast = UseToast();
@@ -197,7 +198,7 @@ View SessionDialogContent(
     std::vector<DropdownOption> jump_dropdown_options;
     jump_ids.push_back({});
     jump_dropdown_options.push_back(DropdownOption{
-        .icon = IconGlyph::Connect,
+        .icon = app::images::icon_connect,
         .icon_color = colors.on_surface_variant,
         .label = UseString(app::strings::jump_none),
         .key = "__none__",
@@ -209,7 +210,7 @@ View SessionDialogContent(
         const std::string display = h.name.empty() ? (h.username + "@" + h.host) : h.name;
         jump_ids.push_back(h.id);
         jump_dropdown_options.push_back(DropdownOption{
-            .icon = IconGlyph::Connect,
+            .icon = app::images::icon_connect,
             .icon_color = colors.primary,
             .label = display + " (" + h.host + ")",
             .key = h.id,
@@ -218,26 +219,22 @@ View SessionDialogContent(
 
     View user_field = TextField(form.username)
         .Placeholder(app::strings::field_user)
-        .Variant(TextFieldVariant::Outlined)
         .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
             show_required_error = false;
             form_state.Update([v](QuickConnectForm& f) { f.username = v; });
         });
     View port_field = TextField(form.port)
         .Placeholder(app::strings::field_port)
-        .Variant(TextFieldVariant::Outlined)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([v](QuickConnectForm& f) { f.port = v; });
         });
     View name_field = TextField(form.name)
         .Placeholder(app::strings::field_name)
-        .Variant(TextFieldVariant::Outlined)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([v](QuickConnectForm& f) { f.name = v; });
         });
     View group_field = TextField(form.group)
         .Placeholder(app::strings::field_group)
-        .Variant(TextFieldVariant::Outlined)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([v](QuickConnectForm& f) { f.group = v; });
         });
@@ -260,7 +257,7 @@ View SessionDialogContent(
                         });
                     }),
                 IconActionButton(
-                    IconGlyph::Delete,
+                    app::images::icon_delete,
                     app::strings::action_delete,
                     [form_state, id = rule.id] {
                         form_state.Update([&](QuickConnectForm& f) {
@@ -295,7 +292,6 @@ View SessionDialogContent(
     View password_field = TextField(form.password)
         .Placeholder(show_saved && (form.has_saved_password || form.saved_secret_unreadable)
                          ? app::strings::field_password_saved : app::strings::field_password)
-        .Variant(TextFieldVariant::Outlined)
         .Secure(true)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([&v](QuickConnectForm& f) {
@@ -305,7 +301,6 @@ View SessionDialogContent(
     View passphrase_field = TextField(form.passphrase)
         .Placeholder(show_saved && form.has_saved_passphrase && form.original_host->private_key_path == form.private_key_path.text
                          ? app::strings::field_passphrase_saved : app::strings::field_passphrase)
-        .Variant(TextFieldVariant::Outlined)
         .Secure(true)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([&v](QuickConnectForm& f) {
@@ -318,7 +313,6 @@ View SessionDialogContent(
 
     View remote_dir_field = TextField(form.default_remote_dir)
         .Placeholder(app::strings::field_remote_dir)
-        .Variant(TextFieldVariant::Outlined)
         .OnChanged([form_state](const TextEditingValue& v) {
             form_state.Update([v](QuickConnectForm& f) { f.default_remote_dir = v; });
         });
@@ -331,7 +325,6 @@ View SessionDialogContent(
         Row {
             TextField(form.host)
                 .Placeholder(app::strings::field_host)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.host = v; });
@@ -341,12 +334,12 @@ View SessionDialogContent(
         }.With(Spacing(8.0F)),
         std::move(user_name_row),
         FormSectionHeader(app::strings::session_section_auth),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.icon = std::nullopt, .label = app::strings::auth_auto},
-                {.icon = IconGlyph::Key, .label = app::strings::auth_key},
-                {.icon = IconGlyph::Lock, .label = app::strings::auth_password},
-                {.icon = std::nullopt, .label = app::strings::auth_kbdint},
+        SegmentedBar(
+            std::vector<SegmentedButtonItem>{
+                SegmentedButtonItem(app::strings::auth_auto),
+                SegmentedButtonItem(app::images::icon_key, app::strings::auth_key),
+                SegmentedButtonItem(app::images::icon_lock, app::strings::auth_password),
+                SegmentedButtonItem(app::strings::auth_kbdint),
             },
             auth_idx,
             [form_state](std::size_t idx) {
@@ -360,13 +353,12 @@ View SessionDialogContent(
         Row {
             TextField(form.private_key_path)
                 .Placeholder(app::strings::field_key_path)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state](const TextEditingValue& v) {
                     form_state.Update([v](QuickConnectForm& f) { f.private_key_path = v; });
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Folder,
+                app::images::icon_folder,
                 app::strings::action_browse,
                 [picker, tasks, form_state] {
                     if (!picker || !picker->CanOpenFiles()) return;
@@ -384,7 +376,7 @@ View SessionDialogContent(
                 },
                 IconButtonSize::Field),
             IconActionButton(
-                IconGlyph::Key,
+                app::images::icon_key,
                 app::strings::action_keys,
                 [on_pick_key, form_state] {
                     if (!on_pick_key) return;
@@ -415,17 +407,13 @@ View SessionDialogContent(
                 const std::string chosen = jump_ids[idx];
                 form_state.Update([chosen](QuickConnectForm& f) { f.jump_host_id = chosen; });
             },
-            app::strings::field_jump_host,
-            320.0F),
+            app::strings::field_jump_host),
         FormFieldLabel(app::strings::tunnels_title),
         saved_tunnel_views.empty()
             ? View{}
             : Column(std::move(saved_tunnel_views)).With(Spacing(5.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.icon = std::nullopt, .label = app::strings::tunnel_kind_local},
-                {.icon = std::nullopt, .label = app::strings::tunnel_kind_socks5},
-            },
+        SegmentedBar(
+            {app::strings::tunnel_kind_local, app::strings::tunnel_kind_socks5},
             tun_draft.kind == pssh::TunnelKind::LocalForward ? std::size_t{0} : std::size_t{1},
             [draft_tunnel](std::size_t idx) {
                 draft_tunnel.Update([idx](DraftTunnelForm& d) {
@@ -435,7 +423,6 @@ View SessionDialogContent(
         Row {
             TextField(tun_draft.listen_port)
                 .Placeholder(app::strings::tunnel_listen_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_tunnel](const TextEditingValue& v) {
                     draft_tunnel.Update([v](DraftTunnelForm& d) { d.listen_port = v; });
                 })
@@ -443,7 +430,6 @@ View SessionDialogContent(
             tun_draft.kind == pssh::TunnelKind::LocalForward
                 ? View(TextField(tun_draft.target_host)
                            .Placeholder(app::strings::tunnel_target_host)
-                           .Variant(TextFieldVariant::Outlined)
                            .OnChanged([draft_tunnel](const TextEditingValue& v) {
                                draft_tunnel.Update([v](DraftTunnelForm& d) { d.target_host = v; });
                            }))
@@ -452,14 +438,13 @@ View SessionDialogContent(
             tun_draft.kind == pssh::TunnelKind::LocalForward
                 ? View(TextField(tun_draft.target_port)
                            .Placeholder(app::strings::tunnel_target_port)
-                           .Variant(TextFieldVariant::Outlined)
                            .OnChanged([draft_tunnel](const TextEditingValue& v) {
                                draft_tunnel.Update([v](DraftTunnelForm& d) { d.target_port = v; });
                            }))
                       .With(Frame{.width = 78.0F})
                 : View{},
             IconActionButton(
-                IconGlyph::Add,
+                app::images::icon_add,
                 app::strings::tunnel_add,
                 [form_state, draft_tunnel, toast] {
                     const DraftTunnelForm d = draft_tunnel.Get();
@@ -488,13 +473,11 @@ View SessionDialogContent(
         ? View(Column {
               TextField(form.name)
                   .Placeholder(app::strings::field_name)
-                  .Variant(TextFieldVariant::Outlined)
                   .OnChanged([form_state](const TextEditingValue& v) {
                       form_state.Update([v](QuickConnectForm& f) { f.name = v; });
                   }),
               TextField(form.group)
                   .Placeholder(app::strings::field_group)
-                  .Variant(TextFieldVariant::Outlined)
                   .OnChanged([form_state](const TextEditingValue& v) {
                       form_state.Update([v](QuickConnectForm& f) { f.group = v; });
                   }),
@@ -502,14 +485,12 @@ View SessionDialogContent(
         : View(Row {
               TextField(form.name)
                   .Placeholder(app::strings::field_name)
-                  .Variant(TextFieldVariant::Outlined)
                   .OnChanged([form_state](const TextEditingValue& v) {
                       form_state.Update([v](QuickConnectForm& f) { f.name = v; });
                   })
                   .With(Grow(1.0F)),
               TextField(form.group)
                   .Placeholder(app::strings::field_group)
-                  .Variant(TextFieldVariant::Outlined)
                   .OnChanged([form_state](const TextEditingValue& v) {
                       form_state.Update([v](QuickConnectForm& f) { f.group = v; });
                   })
@@ -556,14 +537,13 @@ View SessionDialogContent(
         Row {
             TextField(form.serial_port)
                 .Placeholder(app::strings::field_serial_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.serial_port = v; });
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::serial_refresh_ports,
                 [tasks, serial_service, serial_ports] {
                     tasks.Launch([serial_service, serial_ports]() -> Task<void> {
@@ -580,7 +560,6 @@ View SessionDialogContent(
         Flow(std::move(baud_chips)).With(Spacing(5.0F)),
         TextField(form.serial_baud_input)
             .Placeholder(app::strings::field_serial_custom_baud)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([form_state](const TextEditingValue& v) {
                 form_state.Update([v](QuickConnectForm& f) {
                     f.serial_baud_input = v;
@@ -588,10 +567,8 @@ View SessionDialogContent(
                 });
             }),
         FormFieldLabel(app::strings::field_serial_databits),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.label = "5"}, {.label = "6"}, {.label = "7"}, {.label = "8"},
-            },
+        SegmentedBar(
+            {"5", "6", "7", "8"},
             databits_idx,
             [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
@@ -599,10 +576,8 @@ View SessionDialogContent(
                 });
             }),
         FormFieldLabel(app::strings::field_serial_stopbits),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.label = "1"}, {.label = "2"},
-            },
+        SegmentedBar(
+            {"1", "2"},
             stopbits_idx,
             [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
@@ -610,11 +585,11 @@ View SessionDialogContent(
                 });
             }),
         FormFieldLabel(app::strings::field_serial_parity),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.label = app::strings::serial_parity_none},
-                {.label = app::strings::serial_parity_odd},
-                {.label = app::strings::serial_parity_even},
+        SegmentedBar(
+            {
+                app::strings::serial_parity_none,
+                app::strings::serial_parity_odd,
+                app::strings::serial_parity_even,
             },
             parity_idx,
             [form_state](std::size_t idx) {
@@ -640,7 +615,6 @@ View SessionDialogContent(
         Row {
             TextField(form.tcp_host)
                 .Placeholder(app::strings::field_host)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.tcp_host = v; });
@@ -648,7 +622,6 @@ View SessionDialogContent(
                 .With(Grow(1.0F)),
             TextField(form.tcp_port)
                 .Placeholder(app::strings::field_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.tcp_port = v; });
@@ -676,7 +649,6 @@ View SessionDialogContent(
         FormSectionHeader(app::strings::session_section_connection),
         TextField(form.unix_socket_path)
             .Placeholder(app::strings::field_socket_path)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                 show_required_error = false;
                 form_state.Update([v](QuickConnectForm& f) { f.unix_socket_path = v; });
@@ -712,10 +684,10 @@ View SessionDialogContent(
     }
     View container_fields = Column {
         FormSectionHeader(app::strings::session_section_connection),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.icon = IconGlyph::Container, .label = "Docker"},
-                {.icon = IconGlyph::Container, .label = "Podman"},
+        SegmentedBar(
+            std::vector<SegmentedButtonItem>{
+                SegmentedButtonItem(app::images::icon_container, "Docker"),
+                SegmentedButtonItem(app::images::icon_container, "Podman"),
             },
             form.container_runtime == pt::ContainerRuntime::Podman ? std::size_t{1} : std::size_t{0},
             [form_state](std::size_t idx) {
@@ -726,14 +698,13 @@ View SessionDialogContent(
         Row {
             TextField(form.container_name)
                 .Placeholder(app::strings::field_container_name)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.container_name = v; });
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::discover_refresh,
                 [tasks, containers] {
                     tasks.Launch([containers]() -> Task<void> { co_await RefreshContainersAsync(containers); });
@@ -746,7 +717,6 @@ View SessionDialogContent(
             : Flow(std::move(container_chips)).With(Spacing(5.0F)),
         TextField(form.container_shell)
             .Placeholder(app::strings::field_container_shell)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([form_state](const TextEditingValue& v) {
                 form_state.Update([v](QuickConnectForm& f) { f.container_shell = v; });
             }),
@@ -772,14 +742,13 @@ View SessionDialogContent(
         Row {
             TextField(form.wsl_distro)
                 .Placeholder(app::strings::field_wsl_distro)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([form_state, show_required_error](const TextEditingValue& v) {
                     show_required_error = false;
                     form_state.Update([v](QuickConnectForm& f) { f.wsl_distro = v; });
                 })
                 .With(Grow(1.0F)),
             IconActionButton(
-                IconGlyph::Refresh,
+                app::images::icon_refresh,
                 app::strings::discover_refresh,
                 [tasks, wsl_distros] {
                     tasks.Launch([wsl_distros]() -> Task<void> { co_await RefreshWslAsync(wsl_distros); });
@@ -792,7 +761,6 @@ View SessionDialogContent(
             : Flow(std::move(wsl_chips)).With(Spacing(5.0F)),
         TextField(form.wsl_user)
             .Placeholder(app::strings::field_wsl_user)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([form_state](const TextEditingValue& v) {
                 form_state.Update([v](QuickConnectForm& f) { f.wsl_user = v; });
             }),
@@ -818,7 +786,7 @@ View SessionDialogContent(
     std::vector<DropdownOption> proto_dropdown_options;
     proto_dropdown_options.reserve(proto_choices.size());
     std::size_t proto_idx = 0;
-    IconGlyph header_glyph = IconGlyph::Connect;
+    ImageResource header_glyph = app::images::icon_connect;
     for (std::size_t i = 0; i < proto_choices.size(); ++i) {
         if (proto_choices[i].proto == proto) {
             proto_idx = i;
@@ -850,14 +818,12 @@ View SessionDialogContent(
                     }
                 });
             },
-            app::strings::session_section_protocol,
-            260.0F),
+            app::strings::session_section_protocol),
         ScrollPane(
             Column {
                 std::move(body_fields),
             }.With(Padding(EdgeInsets{.right = 4.0F, .bottom = 6.0F}),
-                   CrossAlign(CrossAxisAlignment::Stretch)),
-            560.0F)
+                   CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F)),
         show_required_error.Get()
             ? View(Text(ValidationErrorFor(proto)).Style({fonts.Ui(12.0F), colors.error}))

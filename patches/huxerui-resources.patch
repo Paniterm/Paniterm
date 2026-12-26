@@ -1,0 +1,26 @@
+diff --git a/buildtools/mcpp/huxerui-build-rules/src/rules.cppm b/buildtools/mcpp/huxerui-build-rules/src/rules.cppm
+--- a/buildtools/mcpp/huxerui-build-rules/src/rules.cppm
++++ b/buildtools/mcpp/huxerui-build-rules/src/rules.cppm
+@@ -102,5 +102,9 @@
+         return self;
+     }
+-    const std::string dep = mcpp::dep_dir("huxerui");
+-    return dep;
++    // 补丁变体的包名含有哈希后缀，通过 SDK 自带的构建规则定位资源目录
++    const std::filesystem::path rules = mcpp::dep_dir("huxerui-build-rules");
++    if (rules.empty()) {
++        return mcpp::dep_dir("huxerui");
++    }
++    return rules.parent_path().parent_path().parent_path().string();
+ }
+@@ -608,6 +612,9 @@
+ inline std::vector<std::string> files_below(const std::string& root) {
+     const auto relative = std::filesystem::path(root).lexically_relative(mcpp::manifest_dir());
+-    mcpp::rerun_if_changed_glob((relative.generic_string() + "/**").c_str());
++    // 只监听当前包内的目录，外部资源仍逐个作为 hrc 输入
++    if (!relative.empty() && *relative.begin() != "..") {
++        mcpp::rerun_if_changed_glob((relative.generic_string() + "/**").c_str());
++    }
+     std::vector<std::string> out;
+     std::error_code ec;
+     for (auto it = std::filesystem::recursive_directory_iterator(root, ec);

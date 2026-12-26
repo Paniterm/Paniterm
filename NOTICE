@@ -19,8 +19,8 @@ respective licenses are preserved verbatim under licenses/:
 - utf8proc (MIT + Unicode-3.0): licenses/utf8proc.txt
 - nlohmann/json (MIT License): licenses/nlohmann-json.txt
 
-Note on HuxerUI 0.5.5:
-The selected HuxerUI 0.5.5 distribution's LICENSE contains the MIT License and
+Note on HuxerUI 0.9.5:
+The selected HuxerUI 0.9.5 distribution's LICENSE contains the MIT License and
 the Unicode License V3 notice (for Unicode character data). While its package
 manifest labels HuxerUI as Apache-2.0, we preserve the actual LICENSE text
 verbatim in licenses/HuxerUI.txt.

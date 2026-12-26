@@ -1,0 +1,33 @@
+diff --git a/src/components/segmented_button.cpp b/src/components/segmented_button.cpp
+--- a/src/components/segmented_button.cpp
++++ b/src/components/segmented_button.cpp
+@@ -88,4 +88,9 @@
+   PaintInvalidation PrepareGeometry(ViewNode& node, TextMeasurer&) override {
++    return UpdateGliderGeometry(node);
++  }
++
++  // 选项切换与普通布局变化共享同一套目标位置计算
++  PaintInvalidation UpdateGliderGeometry(ViewNode& node) {
+     if (!style_.track_background.has_value() || selected_index_ >= node.ChildCount()) {
+       return PaintInvalidation::None;
+     }
+@@ -117,6 +122,10 @@
+-  FrameResult OnFrame(ViewNode&, const FrameInfo& frame) override {
++  FrameResult OnFrame(ViewNode& node, const FrameInfo& frame) override {
+     if (!style_.track_background.has_value() || !glider_initialized_) {
+       return {};
+     }
++    // 布局已完成，先切到新目标再采样，避免换向时沿旧方向多走一帧
++    if (animate_glider_ && UpdateGliderGeometry(node) == PaintInvalidation::Content) {
++      InvalidatePaint(PaintInvalidation::Content);
++    }
+     const float prev_x = glider_x_.Value();
+     const float prev_w = glider_width_.Value();
+@@ -128,6 +137,5 @@
+-    // PrepareGeometry sets the new target after OnFrame, so the first sample needs another frame.
+     return {
+-        .needs_frame = (animate_glider_ && style_.selection_animation.has_value()) || rx.needs_frame || rw.needs_frame,
++        .needs_frame = rx.needs_frame || rw.needs_frame,
+         .wake_after = detail::EarliestWakeAfter(rx.wake_after, rw.wake_after),
+     };
+   }

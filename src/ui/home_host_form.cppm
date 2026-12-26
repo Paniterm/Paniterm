@@ -10,6 +10,7 @@ import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 
 using namespace huxerui;
@@ -56,7 +57,7 @@ View OverviewStatTile(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     return Column {
         Text(std::move(count_text))
             .Style({fonts.Mono(16.0F).WithWeight(FontWeight::SemiBold), value_color})
@@ -95,7 +96,7 @@ export View HomeHostFormPanel(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const State<bool> form_invalid = UseState(false);
 
     const QuickConnectForm& form = form_state;
@@ -167,7 +168,6 @@ export View HomeHostFormPanel(
         FormFieldLabel(app::strings::field_name),
         TextField(form.name)
             .Placeholder(app::strings::field_name)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([form_state](const TextEditingValue& v) {
                 form_state.Update([v](QuickConnectForm& f) { f.name = v; });
             }),
@@ -176,7 +176,6 @@ export View HomeHostFormPanel(
                 FormFieldLabel(app::strings::field_host),
                 TextField(form.host)
                     .Placeholder("192.168.1.10")
-                    .Variant(TextFieldVariant::Outlined)
                     .OnChanged([form_state, form_invalid](const TextEditingValue& v) {
                         form_invalid = false;
                         form_state.Update([v](QuickConnectForm& f) { f.host = v; });
@@ -186,7 +185,6 @@ export View HomeHostFormPanel(
                 FormFieldLabel(app::strings::field_port),
                 TextField(form.port)
                     .Placeholder("22")
-                    .Variant(TextFieldVariant::Outlined)
                     .OnChanged([form_state, form_invalid](const TextEditingValue& v) {
                         form_invalid = false;
                         form_state.Update([v](QuickConnectForm& f) { f.port = v; });
@@ -198,7 +196,6 @@ export View HomeHostFormPanel(
                 FormFieldLabel(app::strings::field_user),
                 TextField(form.username)
                     .Placeholder("root")
-                    .Variant(TextFieldVariant::Outlined)
                     .OnChanged([form_state, form_invalid](const TextEditingValue& v) {
                         form_invalid = false;
                         form_state.Update([v](QuickConnectForm& f) { f.username = v; });
@@ -208,7 +205,6 @@ export View HomeHostFormPanel(
                 FormFieldLabel(app::strings::field_group),
                 TextField(form.group)
                     .Placeholder(app::strings::home_ungrouped)
-                    .Variant(TextFieldVariant::Outlined)
                     .OnChanged([form_state](const TextEditingValue& v) {
                         form_state.Update([v](QuickConnectForm& f) { f.group = v; });
                     }),
@@ -225,15 +221,10 @@ export View HomeHostFormPanel(
                     f.os_label = kOsChoices[idx].label;
                 });
             },
-            app::strings::field_os_kind,
-            220.0F),
+            app::strings::field_os_kind),
         FormSectionHeader(app::strings::session_section_auth),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.label = app::strings::auth_auto},
-                {.label = app::strings::auth_key},
-                {.label = app::strings::auth_password},
-            },
+        SegmentedBar(
+            {app::strings::auth_auto, app::strings::auth_key, app::strings::auth_password},
             auth_idx,
             [form_state](std::size_t idx) {
                 form_state.Update([idx](QuickConnectForm& f) {
@@ -249,7 +240,6 @@ export View HomeHostFormPanel(
                       .Placeholder(form.has_saved_password
                                        ? app::strings::field_password_saved
                                        : app::strings::field_password)
-                      .Variant(TextFieldVariant::Outlined)
                       .Secure(true)
                       .OnChanged([form_state](const TextEditingValue& v) {
                           form_state.Update([v](QuickConnectForm& f) { f.password = v; });
@@ -262,14 +252,13 @@ export View HomeHostFormPanel(
                   Row {
                       TextField(form.private_key_path)
                           .Placeholder("~/.ssh/id_ecdsa")
-                          .Variant(TextFieldVariant::Outlined)
                           .OnChanged([form_state](const TextEditingValue& v) {
                               form_state.Update([v](QuickConnectForm& f) { f.private_key_path = v; });
                           })
                           .With(Grow(1.0F)),
                       callbacks.on_pick_key
                           ? IconActionButton(
-                                IconGlyph::Key,
+                                app::images::icon_key,
                                 app::strings::action_keys,
                                 [on_pick_key = callbacks.on_pick_key, form_state] {
                                     on_pick_key([form_state](std::string picked) {
@@ -286,7 +275,6 @@ export View HomeHostFormPanel(
                                  .Placeholder(form.has_saved_passphrase
                                                   ? app::strings::field_passphrase_saved
                                                   : app::strings::field_passphrase)
-                                 .Variant(TextFieldVariant::Outlined)
                                  .Secure(true)
                                  .OnChanged([form_state](const TextEditingValue& v) {
                                      form_state.Update([v](QuickConnectForm& f) { f.passphrase = v; });
@@ -309,7 +297,7 @@ export View HomeHostFormPanel(
                        [on_open_advanced = callbacks.on_open_advanced, form_state] {
                            on_open_advanced(form_state.Get());
                        },
-                       IconGlyph::Network)
+                       app::images::icon_network)
                        .With(Frame{.min_height = 28.0F}))
             : View{},
         form_invalid.Get()
@@ -326,14 +314,14 @@ export View HomeHostFormPanel(
 
     View overview_card = Column {
         Row {
-            GlyphIcon(IconGlyph::Pulse, 13.5F, colors.primary),
+            GlyphIcon(app::images::icon_pulse, 13.5F, colors.primary),
             Text(app::strings::home_overview_title)
                 .Style({fonts.Ui(11.5F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                 .LineLimit(1)
                 .With(Grow(1.0F)),
             callbacks.on_refresh_latency
                 ? IconActionButton(
-                      IconGlyph::Refresh,
+                      app::images::icon_refresh,
                       app::strings::home_probe_latency,
                       callbacks.on_refresh_latency,
                       IconButtonSize::Compact)
@@ -355,7 +343,7 @@ export View HomeHostFormPanel(
 
     return Column {
         Row {
-            GlyphIcon(is_editing ? IconGlyph::Edit : IconGlyph::Add, 14.0F, colors.primary),
+            GlyphIcon(is_editing ? app::images::icon_edit : app::images::icon_add, 14.0F, colors.primary),
             Text(is_editing ? app::strings::home_edit_host_title : app::strings::home_add_host_title)
                 .Style({fonts.Ui(13.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
                 .LineLimit(1)
@@ -370,7 +358,7 @@ export View HomeHostFormPanel(
             CrossAlign(CrossAxisAlignment::Center),
             Background(pal.panel_bg)),
         Divider(),
-        ScrollPane(std::move(form_fields), 520.0F).With(Grow(1.0F)),
+        ScrollPane(std::move(form_fields)).With(Grow(1.0F)),
         Divider(),
         std::move(overview_card),
     }.With(

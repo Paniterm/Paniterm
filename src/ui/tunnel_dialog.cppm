@@ -10,6 +10,7 @@ import paniterm.workspace;
 import paniterm.ui.connect;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
+import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
 import paniterm.ui.windows;
 
@@ -47,7 +48,7 @@ View TunnelsDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const TaskScope tasks = UseTaskScope();
     const ToastHandle toast = UseToast();
 
@@ -132,7 +133,7 @@ View TunnelsDialogContent(
                     },
                     running ? ActionTone::Danger : ActionTone::Secondary),
                 IconActionButton(
-                    IconGlyph::Delete,
+                    app::images::icon_delete,
                     app::strings::action_delete,
                     [manager, tasks, rules, sync_active, rule_id = rule.id, running] {
                         rules.Update([rule_id](std::vector<pssh::SshTunnelRule>& list) {
@@ -173,26 +174,22 @@ View TunnelsDialogContent(
             (void)ctx.Dismiss();
         },
         IconActionButton(
-            IconGlyph::Refresh,
+            app::images::icon_refresh,
             app::strings::discover_refresh,
             [sync_active] {
                 sync_active();
             },
             IconButtonSize::Toolbar),
-        IconGlyph::Network);
+        app::images::icon_network);
 
     View body = Column {
         ScrollPane(
-            Column(std::move(row_views)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            260.0F)
+            Column(std::move(row_views)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F))
             .Key("tunnel_rules_scroll"),
         Divider(),
-        GlyphSegmentedBar(
-            std::vector<GlyphSegmentItem>{
-                {.label = app::strings::tunnel_kind_local},
-                {.label = app::strings::tunnel_kind_socks5},
-            },
+        SegmentedBar(
+            {app::strings::tunnel_kind_local, app::strings::tunnel_kind_socks5},
             is_local ? std::size_t{0} : std::size_t{1},
             [draft_state](std::size_t idx) {
                 draft_state.Update([idx](TunnelDialogDraft& d) {
@@ -212,7 +209,6 @@ View TunnelsDialogContent(
         Row {
             TextField(draft.listen_host)
                 .Placeholder(app::strings::tunnel_listen_host)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](TunnelDialogDraft& d) {
                         d.listen_host = v;
@@ -221,7 +217,6 @@ View TunnelsDialogContent(
                 .With(Grow(1.0F)),
             TextField(draft.listen_port)
                 .Placeholder(app::strings::tunnel_listen_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](TunnelDialogDraft& d) {
                         d.listen_port = v;
@@ -233,7 +228,6 @@ View TunnelsDialogContent(
         Row {
             TextField(draft.target_host)
                 .Placeholder(app::strings::tunnel_target_host)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](TunnelDialogDraft& d) {
                         d.target_host = v;
@@ -242,7 +236,6 @@ View TunnelsDialogContent(
                 .With(Grow(1.0F)),
             TextField(draft.target_port)
                 .Placeholder(app::strings::tunnel_target_port)
-                .Variant(TextFieldVariant::Outlined)
                 .OnChanged([draft_state](const TextEditingValue& v) {
                     draft_state.Update([v](TunnelDialogDraft& d) {
                         d.target_port = v;

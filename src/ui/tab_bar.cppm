@@ -30,21 +30,21 @@ export struct TabCallbacks {
     std::function<void(ps::TabId)> on_close_right;
 };
 
-IconGlyph KindGlyph(ps::SessionKind kind) noexcept {
+ImageResource KindGlyph(ps::SessionKind kind) noexcept {
     switch (kind) {
-        case ps::SessionKind::Ssh: return IconGlyph::Connect;
-        case ps::SessionKind::Sftp: return IconGlyph::Sftp;
-        case ps::SessionKind::Serial: return IconGlyph::Serial;
+        case ps::SessionKind::Ssh: return app::images::icon_connect;
+        case ps::SessionKind::Sftp: return app::images::icon_sftp;
+        case ps::SessionKind::Serial: return app::images::icon_serial;
         case ps::SessionKind::Telnet:
-        case ps::SessionKind::RawTcp: return IconGlyph::Network;
-        case ps::SessionKind::TlsTcp: return IconGlyph::Lock;
-        case ps::SessionKind::UnixSocket: return IconGlyph::Socket;
-        case ps::SessionKind::Container: return IconGlyph::Container;
+        case ps::SessionKind::RawTcp: return app::images::icon_network;
+        case ps::SessionKind::TlsTcp: return app::images::icon_lock;
+        case ps::SessionKind::UnixSocket: return app::images::icon_socket;
+        case ps::SessionKind::Container: return app::images::icon_container;
         case ps::SessionKind::Wsl:
         case ps::SessionKind::LocalShell:
-        case ps::SessionKind::Console: return IconGlyph::Terminal;
+        case ps::SessionKind::Console: return app::images::icon_terminal;
     }
-    return IconGlyph::Terminal;
+    return app::images::icon_terminal;
 }
 
 Color TabStatusColor(
@@ -211,6 +211,22 @@ export bool HandleTabKeyShortcut(
     return false;
 }
 
+// 让会话标签间的缝隙和末尾空白先于滚动容器命中拖动区，标签自身优先响应点击
+export View TitleBarTabs(std::vector<View> tabs) {
+    if (tabs.empty()) {
+        return Spacer().With(Grow(1.0F));
+    }
+    return ScrollPane(
+        Row(std::move(tabs)).With(
+            WindowDragRegion{},
+            Spacing(4.0F),
+            CrossAlign(CrossAxisAlignment::Center),
+            Semantics{.role = SemanticRole::TabList}),
+        Axis::Horizontal)
+        .FillViewport()
+        .With(Grow(1.0F), Frame{.height = 28.0F});
+}
+
 // 顶栏一体化标签条：固定「主页」按钮 + 快速切换菜单 + 动态会话标签（带官方系统图标）
 [[huxerui::composable]]
 export View UnifiedTabStrip(
@@ -220,7 +236,7 @@ export View UnifiedTabStrip(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const MenuHandle menu = UseMenu();
     const ViewHandle jump_anchor = UseViewHandle();
@@ -228,7 +244,7 @@ export View UnifiedTabStrip(
     const std::size_t count = current.tabs.size();
 
     View home_tab = Row {
-        GlyphIcon(IconGlyph::Home, 13.5F, on_home ? colors.primary : colors.on_surface_variant),
+        GlyphIcon(app::images::icon_home, 13.5F, on_home ? colors.primary : colors.on_surface_variant),
         is_compact
             ? View{}
             : View(Text(app::strings::nav_home)
@@ -265,7 +281,7 @@ export View UnifiedTabStrip(
      });
 
     View quick_jump = IconActionButton(
-        IconGlyph::ChevronDown,
+        app::images::icon_chevron_down,
         app::strings::nav_quick_jump,
         [menu, jump_anchor, tabs, callbacks] {
             const ps::WorkspaceTabs ws = tabs.Get();
@@ -323,7 +339,7 @@ export View UnifiedTabStrip(
                 .LineLimit(1)
                 .With(Frame{.max_width = is_compact ? 110.0F : 168.0F}),
             IconActionButton(
-                IconGlyph::Close,
+                app::images::icon_close,
                 app::strings::tab_close,
                 [on_close = callbacks.on_close, tab_id] {
                     if (on_close) on_close(tab_id);
@@ -406,15 +422,13 @@ export View UnifiedTabStrip(
     return Row {
         std::move(home_tab),
         std::move(quick_jump),
-        !tab_views.empty()
-            ? HorizontalScrollPane(
-                  Row(std::move(tab_views))
-                      .With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center),
-                            Semantics{.role = SemanticRole::TabList}),
-                  320.0F)
-                  .With(Grow(1.0F), Frame{.height = 28.0F})
-            : Spacer().With(Grow(1.0F)),
-    }.With(Grow(1.0F), Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center));
+        TitleBarTabs(std::move(tab_views)),
+    }.With(
+        Grow(1.0F),
+        Spacing(4.0F),
+        // 标签溢出时也为系统拖动与双击保留一段空白
+        Padding(EdgeInsets{.right = 32.0F}),
+        CrossAlign(CrossAxisAlignment::Center));
 }
 
 } // namespace paniterm::ui

@@ -432,7 +432,7 @@ View TrustConfirmDialogContent(
     StringVariant message,
     StringResource trust_label,
     StringResource reject_label,
-    IconGlyph icon,
+    ImageResource icon,
     bool danger,
     std::function<void(bool)> finish) {
     const ThemeSpec& theme = UseTheme();
@@ -465,7 +465,7 @@ Task<bool> ConfirmTrustDialogAsync(
     StringVariant message,
     StringResource trust_label,
     StringResource reject_label,
-    IconGlyph icon = IconGlyph::Shield,
+    ImageResource icon = app::images::icon_shield,
     bool danger = false) {
     co_return co_await AwaitCallback<bool>(
         [dialogs, title = std::move(title), message = std::move(message),
@@ -528,7 +528,7 @@ export Task<bool> ConfirmHostKeyAsync(DialogHandle dialogs, pssh::HostKeyChallen
         std::move(message),
         app::strings::hostkey_trust,
         app::strings::hostkey_reject,
-        IconGlyph::Shield,
+        app::images::icon_shield,
         challenge.mismatch);
     if (accepted) {
         plog::LogInfo("ssh", "Trusted host key for " + challenge.host + ":" + std::to_string(challenge.port) +
@@ -554,7 +554,7 @@ export Task<bool> ConfirmTlsCertAsync(DialogHandle dialogs, pt::TlsCertChallenge
         std::move(message),
         app::strings::tlscert_trust,
         app::strings::tlscert_reject,
-        IconGlyph::Lock,
+        app::images::icon_lock,
         true);
     if (accepted) {
         plog::LogInfo("tls", "Trusted TLS certificate for " + challenge.host + ":" + std::to_string(challenge.port) +
@@ -587,14 +587,13 @@ View PasswordPromptContent(
         finish(std::nullopt);
     };
     return DialogScaffold(
-        DialogHeader(app::strings::prompt_auth_title, cancel, {}, IconGlyph::Lock),
+        DialogHeader(app::strings::prompt_auth_title, cancel, {}, app::images::icon_lock),
         Column {
             Text(StringVariant::Format(
                 passphrase ? app::strings::prompt_passphrase_body : app::strings::prompt_auth_body, target_label))
                 .Style({UseEnvironment<PanitermFonts>().Ui(13.0F), UseTheme().colors.on_surface_variant}),
             TextField(pw_input.Get())
                 .Placeholder(passphrase ? app::strings::field_passphrase : app::strings::field_password)
-                .Variant(TextFieldVariant::Outlined)
                 .Secure(true)
                 .OnChanged([pw_input](const TextEditingValue& v) { pw_input = SecretEditingValue{v}; })
                 .OnSubmitted(submit),
@@ -637,7 +636,7 @@ export Task<std::optional<std::string>> PromptPasswordAsync(
 }
 
 struct HostDisplaySummary {
-    IconGlyph icon = IconGlyph::Connect;
+    ImageResource icon = app::images::icon_connect;
     Color accent;
     std::string badge;
     std::string title;
@@ -650,40 +649,40 @@ HostDisplaySummary DescribeSavedHost(
     const PanitermPalette& pal) {
     HostDisplaySummary out{.accent = colors.primary, .badge = "SSH", .title = h.name};
     if (h.protocol == ps::SessionProtocol::Serial && h.serial_config.has_value()) {
-        out.icon = IconGlyph::Serial;
+        out.icon = app::images::icon_serial;
         out.accent = pal.warning;
         out.badge = "SER";
         if (out.title.empty()) out.title = h.serial_config->port_name;
         out.subtitle = h.serial_config->port_name + " · " + std::to_string(h.serial_config->baud_rate);
     } else if (IsTcpProto(h.protocol) && h.tcp_config.has_value()) {
         const bool is_tls = h.protocol == ps::SessionProtocol::TlsTcp;
-        out.icon = is_tls ? IconGlyph::Lock : IconGlyph::Network;
-        out.accent = is_tls ? pal.accent_violet : colors.secondary;
+        out.icon = is_tls ? app::images::icon_lock : app::images::icon_network;
+        out.accent = is_tls ? colors.on_primary_container : colors.secondary;
         out.badge = is_tls ? "TLS" : (h.protocol == ps::SessionProtocol::RawTcp ? "TCP" : "TEL");
         if (out.title.empty()) out.title = h.tcp_config->host + ":" + std::to_string(h.tcp_config->port);
         out.subtitle = h.tcp_config->host + ":" + std::to_string(h.tcp_config->port);
     } else if (h.protocol == ps::SessionProtocol::UnixSocket && h.unix_socket_config.has_value()) {
-        out.icon = IconGlyph::Socket;
+        out.icon = app::images::icon_socket;
         out.accent = colors.secondary;
         out.badge = "UNIX";
         if (out.title.empty()) out.title = h.unix_socket_config->socket_path;
         out.subtitle = h.unix_socket_config->socket_path;
     } else if (h.protocol == ps::SessionProtocol::Container && h.container_config.has_value()) {
-        out.icon = IconGlyph::Container;
-        out.accent = pal.accent_cyan;
+        out.icon = app::images::icon_container;
+        out.accent = colors.on_tertiary_container;
         out.badge = h.container_config->runtime == pt::ContainerRuntime::Podman ? "POD" : "DKR";
         if (out.title.empty()) out.title = h.container_config->container_name;
         out.subtitle = h.container_config->container_name;
     } else if (h.protocol == ps::SessionProtocol::Wsl && h.wsl_config.has_value()) {
-        out.icon = IconGlyph::Terminal;
+        out.icon = app::images::icon_terminal;
         out.accent = pal.success;
         out.badge = "WSL";
         if (out.title.empty()) out.title = h.wsl_config->distro;
         out.subtitle = h.wsl_config->distro;
     } else {
         const bool is_sftp = h.protocol == ps::SessionProtocol::Sftp;
-        out.icon = is_sftp ? IconGlyph::Sftp : IconGlyph::Connect;
-        out.accent = is_sftp ? pal.accent_cyan : colors.primary;
+        out.icon = is_sftp ? app::images::icon_sftp : app::images::icon_connect;
+        out.accent = is_sftp ? colors.on_tertiary_container : colors.primary;
         out.badge = is_sftp ? "SFTP" : "SSH";
         if (out.title.empty()) out.title = h.username + "@" + h.host;
         out.subtitle = h.username + "@" + h.host + ":" + std::to_string(h.port);
@@ -711,7 +710,7 @@ export View ConnectSidebar(
     const ThemeSpec& theme = UseTheme();
     const ColorScheme& colors = theme.colors;
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const DialogHandle dialogs = UseDialog();
     const ToastHandle toast = UseToast();
     const MenuHandle menu = UseMenu();
@@ -809,14 +808,14 @@ export View ConnectSidebar(
                     .OnClick(launch_host),
                 Row {
                     IconActionButton(
-                        IconGlyph::Edit,
+                        app::images::icon_edit,
                         app::strings::action_edit,
                         [on_edit_host, h] {
                             if (on_edit_host) on_edit_host(h);
                         },
                         IconButtonSize::Compact),
                     IconActionButton(
-                        IconGlyph::Delete,
+                        app::images::icon_delete,
                         app::strings::action_delete,
                         [request_delete_host, h, title = summary.title] {
                             request_delete_host(h, title);
@@ -865,7 +864,7 @@ export View ConnectSidebar(
             scroll_items.push_back(
                 Column {
                     Row {
-                        GlyphIcon(IconGlyph::Terminal, 20.0F, colors.primary),
+                        GlyphIcon(app::images::icon_terminal, 20.0F, colors.primary),
                     }.With(
                         Frame{.width = 40.0F, .height = 40.0F},
                         MainAlign(MainAxisAlignment::Center),
@@ -910,12 +909,11 @@ export View ConnectSidebar(
                 ? ProtocolBadge(std::to_string(hosts.size()), colors.on_surface_variant, colors.surface_container_high)
                 : View{},
             on_add_session
-                ? IconActionButton(IconGlyph::Add, app::strings::action_add_session, on_add_session, IconButtonSize::Compact)
+                ? IconActionButton(app::images::icon_add, app::strings::action_add_session, on_add_session, IconButtonSize::Compact)
                 : View{},
         }.With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Center)),
         TextField(search_input.Get())
             .Placeholder(app::strings::field_search)
-            .Variant(TextFieldVariant::Outlined)
             .OnChanged([search_input](const TextEditingValue& v) {
                 search_input.Update([v](TextEditingValue& cur) { cur = v; });
             }),
@@ -923,8 +921,7 @@ export View ConnectSidebar(
             ? Flow(std::move(group_chips)).With(Spacing(5.0F))
             : View{},
         ScrollPane(
-            Column(std::move(scroll_items)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)),
-            420.0F)
+            Column(std::move(scroll_items)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             .With(Grow(1.0F)),
     }.With(
         Padding(EdgeInsets::All(12.0F)),

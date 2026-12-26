@@ -1,4 +1,4 @@
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__linux__)
 #include <cstdio>
 #include <cstdlib>
 #endif
@@ -32,75 +32,6 @@ void link_linux_xpkg_closure() {
     }
 }
 
-#if defined(__APPLE__)
-// Workaround for huxerui.rules 0.5.5 on macOS: during `mcpp test`, app targets
-// are absent from the active build set, yet plan_resources/dist-apple still
-// reference `${mcpp.target_file:paniterm}` when the root package targets list
-// includes `paniterm`. Stripping root targets into a test-only graph copy
-// keeps codegen/hrc intact while skipping the missing bundle step.
-std::optional<std::string> prepare_macos_test_graph() {
-    if (std::string_view(mcpp::target_os()) != "macos") {
-        return std::nullopt;
-    }
-    const char* mtest_dir = std::getenv("MCPP_DEP_MCPPLIBS_MTEST_DIR");
-    if (mtest_dir == nullptr || *mtest_dir == '\0') {
-        return std::nullopt;
-    }
-    const std::string graph_path = mcpp::graph_file();
-    if (graph_path.empty()) {
-        return std::nullopt;
-    }
-
-    std::ifstream in(graph_path, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-
-    std::size_t root_pos = text.find("\"root\": true");
-    if (root_pos == std::string::npos) root_pos = text.find("\"root\":true");
-    if (root_pos == std::string::npos) return std::nullopt;
-
-    const std::size_t targets_key = text.find("\"targets\"", root_pos);
-    if (targets_key == std::string::npos) return std::nullopt;
-    const std::size_t open_bracket = text.find('[', targets_key);
-    if (open_bracket == std::string::npos) return std::nullopt;
-
-    int depth = 0;
-    bool in_str = false;
-    bool escaped = false;
-    std::size_t close_bracket = std::string::npos;
-    for (std::size_t i = open_bracket; i < text.size(); ++i) {
-        const char ch = text[i];
-        if (in_str) {
-            if (escaped) escaped = false;
-            else if (ch == '\\') escaped = true;
-            else if (ch == '"') in_str = false;
-            continue;
-        }
-        if (ch == '"') in_str = true;
-        else if (ch == '[') ++depth;
-        else if (ch == ']' && --depth == 0) {
-            close_bracket = i;
-            break;
-        }
-    }
-    if (close_bracket == std::string::npos) return std::nullopt;
-
-    text.replace(open_bracket, close_bracket - open_bracket + 1, "[]");
-    const std::filesystem::path filtered = std::filesystem::path(mcpp::out_dir()) / "graph-test.json";
-    std::error_code ec;
-    std::filesystem::create_directories(filtered.parent_path(), ec);
-    {
-        std::ofstream out(filtered, std::ios::binary | std::ios::trunc);
-        if (!out) return std::nullopt;
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    }
-    if (::setenv("MCPP_GRAPH_FILE", filtered.c_str(), 1) != 0) {
-        return std::nullopt;
-    }
-    return graph_path;
-}
-#endif
-
 } // namespace
 
 int main() {
@@ -108,7 +39,6 @@ int main() {
     mcpp::rerun_if_changed(".github/scripts/package_linux.py");
     mcpp::rerun_if_changed(".github/scripts/package_desktop.py");
     mcpp::rerun_if_env_changed("PANITERM_NATIVE_PACKAGE_VERSION");
-    mcpp::rerun_if_env_changed("MCPP_DEP_MCPPLIBS_MTEST_DIR");
 #if defined(__linux__)
     const std::string format = mcpp::pack_format();
     if (format == "deb" || format == "rpm") {
@@ -165,13 +95,6 @@ int main() {
         image.terminal   = false;
         image.icon       = std::string(mcpp::manifest_dir()) + "/platform/linux/package/paniterm.svg";
         return mcpp::dist::appimage::generate(image) ? 0 : 1;
-    }
-#endif
-#if defined(__APPLE__)
-    if (const auto original_graph = prepare_macos_test_graph()) {
-        const bool configured = huxerui::rules::configure({ .resources = "resources" });
-        (void)::setenv("MCPP_GRAPH_FILE", original_graph->c_str(), 1);
-        return configured ? 0 : 1;
     }
 #endif
     return huxerui::rules::configure({ .resources = "resources" }) ? 0 : 1;

@@ -91,7 +91,7 @@ View TerminalPaneTab(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
 
     const Color icon_col = has_error
         ? colors.error
@@ -101,7 +101,7 @@ View TerminalPaneTab(
         : (active ? colors.on_surface : colors.on_surface_variant);
 
     return Row {
-        GlyphIcon(IconGlyph::Terminal, 13.0F, icon_col),
+        GlyphIcon(app::images::icon_terminal, 13.0F, icon_col),
         (connecting || has_error)
             ? StatusDot(has_error ? colors.error : pal.warning, 5.5F)
             : View{},
@@ -110,7 +110,7 @@ View TerminalPaneTab(
             .LineLimit(1),
         (can_close && on_close)
             ? IconActionButton(
-                  IconGlyph::Close,
+                  app::images::icon_close,
                   app::strings::session_close_terminal,
                   std::move(on_close),
                   IconButtonSize::Compact)
@@ -169,8 +169,6 @@ View MultilinePasteDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
-    const bool dark = theme.brightness == ThemeBrightness::Dark;
     const State<PasteEditorState> editor_state = UseState(PasteEditorState{
         .value = TextEditingValue::FromText(std::move(initial_text)),
     });
@@ -197,23 +195,16 @@ View MultilinePasteDialogContent(
         }
     };
 
-    TextFieldStyle paste_tf_style = UseEnvironment<TextFieldStyle>();
-    paste_tf_style.variant = TextFieldVariant::Outlined;
-    paste_tf_style.text_style = TextStyle{fonts.Mono(12.5F), colors.on_surface};
-    paste_tf_style.padding = EdgeInsets::Symmetric(12.0F, 10.0F);
-    paste_tf_style.outlined.background = dark ? pal.input_bg : pal.panel_bg;
-    ThemeDefinition paste_tf_overrides;
-    paste_tf_overrides.Set(std::move(paste_tf_style));
+    const auto& field_style = UseEnvironment<TextFieldStyle>();
 
     return DialogScaffold(
-        DialogHeader(app::strings::paste_multiline_title, cancel, {}, IconGlyph::Terminal),
+        DialogHeader(app::strings::paste_multiline_title, cancel, {}, app::images::icon_terminal),
         Column {
             Text(app::strings::paste_multiline_hint)
                 .Style({fonts.Ui(12.5F), colors.on_surface_variant}),
             Theme {
-                std::move(paste_tf_overrides),
+                MonospaceEditorTheme(field_style, fonts.Mono(theme.typography.body_medium)),
                 TextField(current_value)
-                    .Variant(TextFieldVariant::Outlined)
                     .LineLimits(TextFieldLineLimits::MultiLine(5, 12))
                     .OnChanged([editor_state](const TextEditingValue& next) {
                         editor_state.Update([&next](PasteEditorState& st) {
@@ -271,7 +262,7 @@ View TerminalCanvasView(
     bool cursor_blink) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const ViewHandle focus = UseViewHandle();
     const ViewHandle paste_confirm_focus = UseViewHandle();
     const DialogHandle dialogs = UseDialog();
@@ -352,7 +343,7 @@ View TerminalCanvasView(
 
     return Column {
         Theme {
-            BuildPanitermThemeDefinition(theme.brightness, fonts, false),
+            TerminalThemeDefinition(theme),
             ht::Terminal(
                 session,
                 BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor),
@@ -416,7 +407,7 @@ export View SessionWorkspaceView(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme.brightness);
+    const PanitermPalette pal = BuildPanitermPalette(theme);
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const std::string tunnels_label_base = UseString(app::strings::action_tunnels);
 
@@ -476,17 +467,17 @@ export View SessionWorkspaceView(
     }
 
     View pane_strip = !pane_tab_views.empty()
-        ? HorizontalScrollPane(
+        ? ScrollPane(
               Row(std::move(pane_tab_views))
                   .With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center),
                         Semantics{.role = SemanticRole::TabList}),
-              240.0F)
+              Axis::Horizontal)
               .With(Grow(1.0F), Frame{.height = 28.0F})
         : Spacer().With(Grow(1.0F));
 
     View sub_bar = Row {
         IconActionButton(
-            IconGlyph::SidebarToggle,
+            app::images::icon_sidebar_toggle,
             app::strings::session_toggle_sidebar,
             [session_sidebar_open] { session_sidebar_open = !session_sidebar_open.Get(); },
             IconButtonSize::Compact,
@@ -496,7 +487,7 @@ export View SessionWorkspaceView(
             ? CompactToolButton(
                   app::strings::session_new_terminal,
                   callbacks.on_new_pane,
-                  IconGlyph::Add)
+                  app::images::icon_add)
             : View{},
         (tab.tunnels && !is_compact && callbacks.on_open_tunnels)
             ? CompactToolButton(
@@ -504,22 +495,22 @@ export View SessionWorkspaceView(
                       ? StringVariant(tunnels_label_base + " · " + std::to_string(active_tunnels))
                       : StringVariant(app::strings::action_tunnels),
                   callbacks.on_open_tunnels,
-                  IconGlyph::Network,
+                  app::images::icon_network,
                   active_tunnels > 0)
             : View{},
         (tab.sftp && !is_sftp_only && callbacks.on_toggle_sftp)
             ? CompactToolButton(
                   app::strings::session_sftp_files,
                   callbacks.on_toggle_sftp,
-                  IconGlyph::Sftp,
+                  app::images::icon_sftp,
                   tab.sftp_open)
             : View{},
         (!is_compact && HasTabReconnectTarget(tab) && callbacks.on_reconnect)
-            ? CompactToolButton(app::strings::tab_reconnect, callbacks.on_reconnect, IconGlyph::Reconnect)
+            ? CompactToolButton(app::strings::tab_reconnect, callbacks.on_reconnect, app::images::icon_reconnect)
             : View{},
         (!is_compact && callbacks.on_duplicate)
             ? IconActionButton(
-                  IconGlyph::Duplicate,
+                  app::images::icon_copy,
                   app::strings::tab_duplicate,
                   callbacks.on_duplicate,
                   IconButtonSize::Compact)
@@ -577,7 +568,7 @@ export View SessionWorkspaceView(
         upper_content = Column {
             Row {
                 GlyphIcon(
-                    has_error ? IconGlyph::Shield : IconGlyph::Terminal,
+                    has_error ? app::images::icon_shield : app::images::icon_terminal,
                     22.0F,
                     has_error ? colors.error : colors.primary),
             }.With(

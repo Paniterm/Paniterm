@@ -11,15 +11,15 @@ provider = "msvc"
 
 [package."Lib-DeviceIO"]
 version = "main"
-source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@74db1b6ca7bf09b25c4f1beb4adb01a3fa126773"
-hash    = "fnv1a:7f8fc0e0a6c7a572"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
+source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@f9d03cc53e0d59e6b0c01e2e00175a1f845d15a6"
+hash    = "fnv1a:640db48f7000637e"
+targets = ["x86_64-windows-msvc"]
 
 [package."huxerui.terminal"]
 version = "main"
-source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@cbf4c36288f20bdf699c7521f146c715a5f88e2b"
-hash    = "fnv1a:77d8eb2e4a5b1a08"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
+source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@524ed27db3a3750662f98231e08436ae595f5015"
+hash    = "fnv1a:0ffe5a1858564a92"
+targets = ["x86_64-windows-msvc"]
 
 [package."chriskohlhoff.asio"]
 namespace = "chriskohlhoff"
@@ -49,12 +49,15 @@ source  = "index+compat@2.10.0"
 hash    = "fnv1a:2a70a2bc726f8aed"
 targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
-[package."huxerui.huxerui"]
+[package."huxerui.huxerui+p70b94a1b5e8d"]
 namespace = "huxerui"
-version = "0.5.5"
-source  = "index+huxerui@0.5.5"
-hash    = "fnv1a:4af22d52e53dea37"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
+version = "0.9.5"
+source  = "index+huxerui@0.9.5"
+hash    = "fnv1a:e803cfcd425c3dd0"
+override = true
+targets = ["x86_64-windows-msvc"]
+variant = "70b94a1b5e8deddeefa75dc8916d8b28304c18b863808facad845e2a9fd8a8a3"
+patches = ["patches/huxerui-resources.patch#sha256:83e644e7ead55f1128cb6145dd3ee6362234298ed6b2481c5099ef184713e20d", "patches/huxerui-gtk-transform.patch#sha256:87866d6507d13bd55f67a16f241d5c8a88617f075fb8f18bbf69fef4428c91bc", "patches/huxerui-segment-motion.patch#sha256:b2fe6378153087fe5bc255d6c0a1230ab8444f95844df866564d706fb1aa0a27", "patches/huxerui-text-cursor.patch#sha256:d2cef11fcaa4d8b445ba4f70fdb6fd0ed138dfcdc0ef2d56c4d48d4eeb078784"]
 
 [package."mcpp.plugins"]
 namespace = "mcpp"
@@ -90,13 +93,13 @@ source  = "index+mcpplibs@0.4.9"
 hash    = "fnv1a:c06e41a4f73f0fdc"
 targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
-[package."mcpplibs.os+b170c4899cb92"]
+[package."mcpplibs.os+bb3592289c132"]
 namespace = "mcpplibs"
 version = "0.4.5"
 source  = "index+mcpplibs@0.4.5"
 hash    = "fnv1a:c06e45a4f73f16a8"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
-programs = ["build:huxerui.huxerui@0.5.5", "build:paniterm@0.2.7"]
+targets = ["x86_64-windows-msvc"]
+programs = ["build:huxerui.huxerui@0.9.5", "build:paniterm@0.2.7"]
 
 [package."nlohmann.json"]
 namespace = "nlohmann"
