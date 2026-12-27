@@ -73,6 +73,20 @@ jobs:
           toolchains: ${{ matrix.toolchain }}
           cache: ${{ inputs.cache && 'true' || 'false' }}
 
+      # WiX 5.0.2-1 pins curl 8.21.0_7, which curl.se removed. Use the fallback
+      # and SHA-256 from openxlings/xim-pkgindex@5f15f96b until the bundled index catches up.
+      - name: Supply the pinned Windows curl archive for WiX
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          archive=curl-8.21.0_7-win64-mingw.zip
+          mkdir -p "$RUNNER_TEMP/wix-archives"
+          cd "$RUNNER_TEMP/wix-archives"
+          curl -fsSL --retry 3 --max-time 90 -o "$archive" \
+            "https://web.archive.org/web/20260823203042id_/https://curl.se/windows/dl-8.21.0_7/$archive"
+          echo "e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4  $archive" | sha256sum -c -
+          echo "MCPP_ARCHIVES=$(cygpath -w "$PWD")" >> "$GITHUB_ENV"
+
       - name: Select toolchain
         env:
           TOOLCHAIN: ${{ matrix.toolchain }}
