@@ -71,7 +71,7 @@ View SftpTextEditorDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const TaskScope dialog_tasks = UseTaskScope();
     const TaskScope app_tasks = UseApplicationTaskScope();
     const ToastHandle toast = UseToast();

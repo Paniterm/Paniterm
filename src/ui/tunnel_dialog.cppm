@@ -48,7 +48,7 @@ View TunnelsDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const TaskScope tasks = UseTaskScope();
     const ToastHandle toast = UseToast();
 
@@ -295,7 +295,7 @@ View TunnelsDialogContent(
         std::move(body),
         {},
         DialogSize::Form,
-        520.0F);
+        520.0F, 510.0F);
 }
 
 export void ShowTunnelsDialog(

@@ -12,6 +12,7 @@ import paniterm.workspace;
 import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
+import paniterm.ui.fluent_motion;
 import paniterm.ui.kit;
 import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
@@ -50,13 +51,13 @@ std::string FormatTunnelBrief(const pssh::SshTunnelRule& r) {
 View InfoKvRow(StringResource key, View value_view) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     View val = value_view;
     return Row {
         Text(key)
             .Style({fonts.Ui(11.5F), pal.text_muted})
             .LineLimit(1)
-            .With(Frame{.width = 66.0F}),
+            .With(Frame{.width = pal.fluent ? 64.0F : 66.0F}),
         std::move(val).With(Grow(1.0F)),
     }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center));
 }
@@ -65,7 +66,7 @@ View InfoKvRow(StringResource key, View value_view) {
 View ReservedMetricRow(StringResource label) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     return Column {
         Row {
             Text(label)
@@ -117,7 +118,7 @@ export View SessionSidebar(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const bool is_zh = UseString(app::strings::session_uptime) != "Uptime";
     const ApplicationHandle application = UseApplication();
     const ToastHandle toast = UseToast();
@@ -290,7 +291,7 @@ export View SessionSidebar(
             Padding(EdgeInsets::All(12.0F)),
             Spacing(8.0F),
             CrossAlign(CrossAxisAlignment::Stretch),
-            CornerRadius(9.0F),
+            CornerRadius(pal.fluent ? 6.0F : 9.0F),
             Background(colors.surface_container),
             Border{pal.border_subtle, 1.0F});
 
@@ -319,7 +320,7 @@ export View SessionSidebar(
             Padding(EdgeInsets::All(12.0F)),
             Spacing(8.0F),
             CrossAlign(CrossAxisAlignment::Stretch),
-            CornerRadius(9.0F),
+            CornerRadius(pal.fluent ? 6.0F : 9.0F),
             Background(colors.surface_container),
             Border{pal.border_subtle, 1.0F});
 
@@ -352,7 +353,7 @@ export View SessionSidebar(
                     Padding(EdgeInsets::All(12.0F)),
                     Spacing(8.0F),
                     CrossAlign(CrossAxisAlignment::Stretch),
-                    CornerRadius(9.0F),
+                    CornerRadius(pal.fluent ? 6.0F : 9.0F),
                     Background(colors.surface_container),
                     Border{pal.border_subtle, 1.0F}));
         }
@@ -472,7 +473,7 @@ export View SessionSidebar(
                     Spacing(8.0F),
                     CrossAlign(CrossAxisAlignment::Center),
                     CornerRadius(7.0F),
-                    Background(is_cur ? pal.accent_soft : colors.surface_container),
+                    Background(is_cur ? (pal.fluent ? pal.selected_row : pal.accent_soft) : colors.surface_container),
                     Border{is_cur ? pal.accent_border : pal.border_subtle, 1.0F},
                     Indication{
                         .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{7.0F}},
@@ -502,7 +503,7 @@ export View SessionSidebar(
         tab_body = Column {
             TextField(cur.host_search)
                 .LeadingIcon(app::images::icon_search)
-                .Placeholder(app::strings::field_search)
+                .Placeholder(pal.fluent ? app::strings::session_filter : app::strings::field_search)
                 .OnChanged([state](const TextEditingValue& v) {
                     state.Update([v](SessionSidebarState& s) { s.host_search = v; });
                 }),
@@ -512,13 +513,19 @@ export View SessionSidebar(
         }.With(Grow(1.0F), Padding(EdgeInsets::All(10.0F)), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
 
-    auto switch_sidebar_tab = [state](std::size_t idx) {
+    const PageMotion body_motion{UseSceneTransition(), UseState(PageRegion{}).Get()};
+    auto switch_sidebar_tab = [state, body_motion, fluent = pal.fluent](std::size_t idx) {
         if (state.Get().active_tab == idx) {
             return;
         }
-        state.Update([idx](SessionSidebarState& s) {
-            s.active_tab = idx;
-        });
+        auto select = [state, idx] {
+            state.Update([idx](SessionSidebarState& s) { s.active_tab = idx; });
+        };
+        if (fluent) {
+            body_motion.Run(select);
+        } else {
+            select();
+        }
     };
 
     return Column {
@@ -529,11 +536,14 @@ export View SessionSidebar(
                 switch_sidebar_tab)
                 .With(Grow(1.0F)),
         }.With(
+            pal.fluent ? Frame{.height = 38.0F} : Frame{},
             Padding(EdgeInsets::Symmetric(6.0F, 4.0F)),
             CrossAlign(CrossAxisAlignment::Center),
             Background(pal.panel_bg)),
         Divider(),
-        std::move(tab_body),
+        Column {
+            std::move(tab_body).With(Background(pal.panel_bg)),
+        }.With(body_motion.region, Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(pal.panel_bg)),
     }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(pal.panel_bg));
 }
 

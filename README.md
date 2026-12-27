@@ -10,6 +10,10 @@
 
 基于 **C++23 Modules**、`mcpp`、`HuxerUI`、`huxerui.terminal` 与 `libssh2` 构建的轻量、现代、可靠的跨平台 SSH 图形化终端客户端（原名 Panicle）。
 
+在 **设置 → 通用与外观 → 界面风格** 中选择默认的 Huxer UI 或 Windows 11 风格的 Fluent UI。切换立即生效，已打开的会话保持连接。浅色、深色和跟随系统可单独设置。
+
+Fluent UI 在左侧导航中提供主机、最近连接、系统 SSH、密钥管理和设置。按 `Ctrl+F` 搜索主机，拖动导航栏右缘调整宽度，双击右缘恢复默认宽度。
+
 ## 命名由来
 
 **Paniterm** = **Pani**cle + **Term**inal：
@@ -46,6 +50,8 @@ mcpp run
 # 运行单元测试
 mcpp test
 ```
+
+`mcpp test` 会自动启用 `huxerui.testing`，在无头窗口中验证导航动效和 SFTP 文件夹操作，使用内存目录，无需连接 SSH 服务器。
 
 ### Windows x64 安装包
 

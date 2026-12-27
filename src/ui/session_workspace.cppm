@@ -11,6 +11,7 @@ import paniterm.transport;
 import paniterm.workspace;
 import paniterm.ui.connect_types;
 import paniterm.ui.icons;
+import paniterm.ui.fluent_motion;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
 import paniterm.ui.session_sidebar;
@@ -91,7 +92,7 @@ View TerminalPaneTab(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
 
     const Color icon_col = has_error
         ? colors.error
@@ -107,17 +108,17 @@ View TerminalPaneTab(
             : View{},
         Text(std::move(label))
             .Style({fonts.Ui(12.0F).WithWeight(active ? FontWeight::Medium : FontWeight::Regular), text_col})
-            .LineLimit(1),
+            .LineLimit(1).With(Grow(pal.fluent ? 1.0F : 0.0F)),
         (can_close && on_close)
             ? IconActionButton(
                   app::images::icon_close,
                   app::strings::session_close_terminal,
                   std::move(on_close),
-                  IconButtonSize::Compact)
+                  IconButtonSize::PaneClose)
             : View{},
     }
         .With(
-            Frame{.height = 28.0F},
+            pal.fluent ? Frame{.width = 112.0F, .height = 28.0F} : Frame{.height = 28.0F},
             Padding(EdgeInsets{
                 .top = 0.0F,
                 .right = (can_close && on_close) ? 3.0F : 9.0F,
@@ -126,9 +127,9 @@ View TerminalPaneTab(
             }),
             Spacing(6.0F),
             CrossAlign(CrossAxisAlignment::Center),
-            CornerRadius(6.5F),
-            Border{active ? pal.accent_border : Color::Transparent(), active ? 1.0F : 0.0F},
-            Background(active ? pal.accent_soft : Color::Transparent()),
+            CornerRadius(pal.fluent ? 5.0F : 6.5F),
+            Border{active && !pal.fluent ? pal.accent_border : Color::Transparent(), active ? 1.0F : 0.0F},
+            Background(active ? (pal.fluent ? pal.checked : pal.accent_soft) : Color::Transparent()),
             Indication{
                 .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.5F}},
                 .hover = IndicationLayer{
@@ -145,6 +146,7 @@ View TerminalPaneTab(
                 },
             },
             Semantics{.role = SemanticRole::Tab, .selected = active})
+        .LayoutValue<IndicatorTarget>(active)
         .OnClick(std::move(on_select));
 }
 
@@ -259,10 +261,12 @@ View TerminalCanvasView(
     ps::PaneId pane_id,
     std::uint64_t revision,
     int terminal_font_size,
-    bool cursor_blink) {
+    bool cursor_blink,
+    bool sidebar_open,
+    bool sftp_open) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const ViewHandle focus = UseViewHandle();
     const ViewHandle paste_confirm_focus = UseViewHandle();
     const DialogHandle dialogs = UseDialog();
@@ -285,7 +289,7 @@ View TerminalCanvasView(
             }
         });
         return [] {};
-    }, tab_id, pane_id, revision);
+    }, tab_id, pane_id, revision, sidebar_open, sftp_open);
 
     Lifecycle([tasks, blink_visible, last_activity_ms, cursor_blink] {
         blink_visible = true;
@@ -343,10 +347,10 @@ View TerminalCanvasView(
 
     return Column {
         Theme {
-            TerminalThemeDefinition(theme),
+            TerminalThemeDefinition(UseEnvironment<PanitermStyle>(), theme),
             ht::Terminal(
                 session,
-                BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor),
+                BuildPanitermTerminalStyle(theme, fonts, terminal_font_size, show_cursor, UseEnvironment<PanitermStyle>()),
                 std::move(term_options))
                 .Key(term_key)
                 .With(Grow(1.0F), focus),
@@ -407,18 +411,19 @@ export View SessionWorkspaceView(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const std::string tunnels_label_base = UseString(app::strings::action_tunnels);
 
+    const PageMotion pane_motion{UseSceneTransition(), UseState(PageRegion{}).Get()};
     const State<std::vector<Frame>> sess_h_frames = UseState(std::vector<Frame>{
-        {.width = 264.0F, .min_width = 212.0F, .max_width = 380.0F},
+        {.width = pal.fluent ? 268.0F : 264.0F, .min_width = 212.0F, .max_width = 380.0F},
         {.min_width = 320.0F},
     });
     const State<std::vector<Grow>> sess_h_grows = UseState(std::vector<Grow>{Grow(0.0F), Grow(1.0F)});
     const State<std::vector<Frame>> sess_v_frames = UseState(std::vector<Frame>{
         {.min_height = 180.0F},
-        {.height = 232.0F, .min_height = 140.0F, .max_height = 480.0F},
+        {.height = pal.fluent ? 238.0F : 232.0F, .min_height = 140.0F, .max_height = 480.0F},
     });
     const State<std::vector<Grow>> sess_v_grows = UseState(std::vector<Grow>{Grow(1.0F), Grow(0.0F)});
 
@@ -444,7 +449,11 @@ export View SessionWorkspaceView(
                         pane.connecting,
                         !pane.error.empty(),
                         can_close_pane,
-                        [on_select = callbacks.on_select_pane, pid] {
+                        [on_select = callbacks.on_select_pane, pid, pane_motion, fluent = pal.fluent, is_active_pane] {
+                            if (fluent && on_select && !is_active_pane) {
+                                pane_motion.Run([on_select, pid] { on_select(pid); });
+                                return;
+                            }
                             if (on_select) on_select(pid);
                         },
                         [on_close = callbacks.on_close_pane, pid] {
@@ -466,15 +475,25 @@ export View SessionWorkspaceView(
         }
     }
 
+    const bool can_add = !is_sftp_only && tab.CanOpenAdditionalPane() && callbacks.on_new_pane;
+    if (pal.fluent && can_add) {
+        pane_tab_views.push_back(CompactToolButton(
+            app::strings::session_new_terminal, callbacks.on_new_pane, app::images::icon_add));
+    }
     View pane_strip = !pane_tab_views.empty()
         ? ScrollPane(
               Row(std::move(pane_tab_views))
                   .With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center),
-                        Semantics{.role = SemanticRole::TabList}),
+                        SelectionIndicator{IndicatorKind::Panes, active_pane ? active_pane->id : 0, colors.primary, pal.fluent},
+                         Semantics{.role = SemanticRole::TabList}),
               Axis::Horizontal)
               .With(Grow(1.0F), Frame{.height = 28.0F})
         : Spacer().With(Grow(1.0F));
 
+    if (pal.fluent && is_sftp_only) {
+        pane_strip = Text(app::strings::session_sftp_only).Style({fonts.Ui(13.0F), pal.text_muted})
+            .LineLimit(1).With(Grow(1.0F));
+    }
     View sub_bar = Row {
         IconActionButton(
             app::images::icon_sidebar_toggle,
@@ -483,7 +502,7 @@ export View SessionWorkspaceView(
             IconButtonSize::Compact,
             session_sidebar_open.Get()),
         std::move(pane_strip),
-        (!is_sftp_only && tab.CanOpenAdditionalPane() && callbacks.on_new_pane)
+        (!pal.fluent && can_add)
             ? CompactToolButton(
                   app::strings::session_new_terminal,
                   callbacks.on_new_pane,
@@ -534,7 +553,9 @@ export View SessionWorkspaceView(
             active_pane->id,
             active_pane->revision,
             settings.terminal_font_size,
-            settings.terminal_cursor_blink);
+            settings.terminal_cursor_blink,
+            pal.fluent && session_sidebar_open.Get(),
+            pal.fluent && tab.sftp_open);
     } else {
         const bool pane_failed = active_pane != nullptr && !active_pane->error.empty();
         const bool pane_connecting = active_pane != nullptr && active_pane->connecting;
@@ -590,7 +611,9 @@ export View SessionWorkspaceView(
     View terminal_stage = Column {
         std::move(sub_bar),
         Divider(),
-        std::move(upper_content),
+        Column {
+            std::move(upper_content),
+        }.With(pane_motion.region, Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(pal.terminal_bg)),
     }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     // 保持垂直 SplitLayout 树结构与 terminal_stage Key 稳定，避免开关底部宽表 SFTP 触发 TerminalSession 重复挂载
@@ -702,7 +725,7 @@ export View SessionWorkspaceView(
             .Style({fonts.Ui(11.0F), pal.text_muted})
             .LineLimit(1)
             .With(Grow(1.0F)),
-        (tab_rtt.has_value() && !is_compact) ? LatencyBadge(tab_rtt, false) : View{},
+        ((tab_rtt.has_value() || (pal.fluent && tab.ssh_config)) && !is_compact) ? LatencyBadge(tab_rtt, latency.probing) : View{},
         is_compact
             ? View{}
             : View(Text(SessionBackendBadge(tab)).Style({fonts.Mono(11.0F), pal.text_muted})),

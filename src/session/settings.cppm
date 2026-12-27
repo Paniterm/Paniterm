@@ -5,6 +5,11 @@ import paniterm.log;
 
 namespace paniterm::session {
 
+export enum class UiStyle {
+    Huxer,
+    Fluent,
+};
+
 export enum class ThemePreference {
     System,
     Light,
@@ -25,6 +30,7 @@ export struct TerminalFontChoice {
 };
 
 export struct AppSettings {
+    UiStyle ui_style = UiStyle::Huxer;
     ThemePreference theme = ThemePreference::System;
     std::string language;
     std::string ui_font_family;

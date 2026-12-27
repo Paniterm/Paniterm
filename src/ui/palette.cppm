@@ -28,6 +28,21 @@ export struct PanitermPalette {
     Color warning;
     Color warning_container;
     Color danger_container;
+    Color terminal_fg;
+    Color subtle_text;
+    Color control_hover;
+    Color checked;
+    Color hover_strong;
+    Color press;
+    Color selected_row;
+    Color flyout;
+    Color accent_hover;
+    Color on_danger;
+    bool fluent = false;
+
+    // 主题边界以外的控件使用 SDK 默认调色板
+    static PanitermPalette Default();
+    bool operator==(const PanitermPalette&) const = default;
 };
 
 // 全应用统一字体配置：经由根 Environment 下发，确保常规界面、等宽数据与终端画布共享单一解析来源
@@ -64,7 +79,11 @@ export Font PanitermMonospaceFont(float size, std::string_view configured_family
 
 // 从应用设置构建主窗口与所有子窗口共享的统一字体对
 export PanitermFonts ResolvePanitermFonts(const paniterm::session::AppSettings& settings) {
-    const std::string ui_name = paniterm::session::ResolveUiFontFamily(settings.ui_font_family);
+    const bool fluent_auto = mcpplibs::os::is_windows &&
+        settings.ui_style == paniterm::session::UiStyle::Fluent && settings.ui_font_family.empty();
+    const std::string ui_name = fluent_auto
+        ? "Segoe UI Variable Text"
+        : paniterm::session::ResolveUiFontFamily(settings.ui_font_family);
     const std::string mono_name = paniterm::session::ResolveTerminalFontFamily(settings.terminal_font_family);
     return PanitermFonts{
         .ui = ui_name.empty() ? FontFamily::System() : FontFamily::Named(ui_name),
@@ -100,6 +119,52 @@ export PanitermPalette BuildPanitermPalette(const ThemeSpec& theme) noexcept {
         .warning = warning,
         .warning_container = tinted(warning, 0.12F),
         .danger_container = tinted(colors.error, 0.12F),
+        .terminal_fg = colors.on_surface,
+        .subtle_text = colors.on_surface_variant,
+    };
+}
+
+PanitermPalette PanitermPalette::Default() {
+    return BuildPanitermPalette(ThemeSpec::Default());
+}
+
+// 混合后的实色用于独立滚动和切换的面板，避免半透明层重复叠加
+export PanitermPalette FluentPalette(ThemeBrightness brightness) {
+    const bool dark = brightness == ThemeBrightness::Dark;
+    const auto white = [](float alpha) { return Color::Rgb(255, 255, 255, alpha); };
+    const auto black = [](float alpha) { return Color::Rgb(0, 0, 0, alpha); };
+    const auto accent = [dark](float alpha) {
+        return dark ? Color::Rgb(76, 194, 255, alpha) : Color::Rgb(0, 103, 192, alpha);
+    };
+    return PanitermPalette{
+        .terminal_bg = dark ? Color::Rgb(24, 25, 28) : Color::White(),
+        .chrome_bg = dark ? Color::Rgb(32, 32, 32) : Color::Rgb(243, 243, 243),
+        .panel_bg = dark ? Color::Rgb(41, 41, 41) : Color::Rgb(250, 250, 250),
+        .surface_hover = dark ? white(0.045F) : black(0.04F),
+        .input_bg = white(dark ? 0.06F : 0.76F),
+        .icon_well = dark ? white(0.045F) : black(0.04F),
+        .border_subtle = dark ? white(0.072F) : black(0.075F),
+        .border_default = dark ? white(0.13F) : black(0.14F),
+        .text_muted = dark ? Color::Rgb(169, 173, 187) : Color::Rgb(91, 95, 109),
+        .accent_soft = accent(dark ? 0.12F : 0.09F),
+        .accent_border = accent(dark ? 0.34F : 0.30F),
+        .accent_text = accent(1.0F),
+        .success = dark ? Color::Rgb(79, 209, 139) : Color::Rgb(31, 157, 85),
+        .success_container = dark ? Color::Rgb(79, 209, 139, 0.14F) : Color::Rgb(31, 157, 85, 0.12F),
+        .warning = dark ? Color::Rgb(244, 180, 70) : Color::Rgb(194, 122, 0),
+        .warning_container = dark ? Color::Rgb(244, 180, 70, 0.14F) : Color::Rgb(194, 122, 0, 0.12F),
+        .danger_container = dark ? Color::Rgb(255, 106, 92, 0.15F) : Color::Rgb(196, 43, 28, 0.11F),
+        .terminal_fg = dark ? Color::Rgb(232, 234, 239) : Color::Rgb(27, 28, 34),
+        .subtle_text = dark ? Color::Rgb(111, 115, 132) : Color::Rgb(142, 146, 160),
+        .control_hover = dark ? white(0.088F) : Color::Rgb(250, 250, 250, 0.60F),
+        .checked = white(dark ? 0.125F : 1.0F),
+        .hover_strong = dark ? white(0.08F) : black(0.062F),
+        .press = dark ? white(0.032F) : black(0.075F),
+        .selected_row = accent(dark ? 0.15F : 0.12F),
+        .flyout = dark ? Color::Rgb(40, 41, 48) : Color::Rgb(250, 250, 252),
+        .accent_hover = dark ? Color::Rgb(108, 205, 255) : Color::Rgb(25, 117, 197),
+        .on_danger = dark ? Color::Rgb(42, 4, 0) : Color::White(),
+        .fluent = true,
     };
 }
 

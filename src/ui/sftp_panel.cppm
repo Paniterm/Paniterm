@@ -202,11 +202,6 @@ void PromptRenameEntry(
     });
 }
 
-std::int64_t NowSftpSteadyMs() noexcept {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 bool HasPrimaryShortcutModifier(const KeyModifiers& mods) noexcept {
     if (mcpplibs::os::is_macos) {
         return mods.meta && !mods.control;
@@ -218,37 +213,39 @@ bool HasNoSelectionModifiers(const KeyModifiers& mods) noexcept {
     return !mods.control && !mods.meta && !mods.shift && !mods.alt;
 }
 
-// 记录最近一次主键点击的修饰键快照与时间戳，在 500ms 桌面双击阈值内稳定识别同一行的连续双击且不受重组合影响
+// HUI 在同一次主键抬起中先派发多击，再派发 Click。修饰键只参与选择，不触发打开
 struct SftpRowPointerState {
-    KeyModifiers last_primary_mods{};
-    std::string last_click_target;
-    std::int64_t last_click_ms = 0;
+    KeyModifiers modifiers{};
+    std::string previous;
+    bool recognized = false;
 
-    bool ConsumeClickAndCheckDouble(std::string_view target_key, KeyModifiers& out_mods) {
-        out_mods = last_primary_mods;
-        last_primary_mods = {};
-        if (!HasNoSelectionModifiers(out_mods)) {
-            last_click_target.clear();
-            last_click_ms = 0;
-            return false;
+    // 记住当前操作的修饰键，让控件继续处理滚动、焦点和激活
+    bool Observe(const PointerEvent& event) {
+        if (event.changed_button == PointerButton::Primary &&
+            (event.type == PointerEventType::Down || event.type == PointerEventType::Up)) {
+            modifiers = event.modifiers;
+            recognized = false;
         }
-        const std::int64_t now_ms = NowSftpSteadyMs();
-        if (!last_click_target.empty() &&
-            last_click_target == target_key &&
-            now_ms >= last_click_ms &&
-            (now_ms - last_click_ms) <= 500) {
-            last_click_target.clear();
-            last_click_ms = 0;
-            return true;
-        }
-        last_click_target.assign(target_key.data(), target_key.size());
-        last_click_ms = now_ms;
         return false;
     }
 
+    // 双击必须由同一路径上的两次普通选择组成
+    bool Consume(std::string_view path, KeyModifiers& current) {
+        current = std::exchange(modifiers, KeyModifiers{});
+        const bool open = std::exchange(recognized, false) && previous == path;
+        if (open || !HasNoSelectionModifiers(current)) {
+            previous.clear();
+            return open && HasNoSelectionModifiers(current);
+        }
+        previous = path;
+        return false;
+    }
+
+    // 路径切换、右键和空白处点击会中断选中序列
     void ClearClickHistory() {
-        last_click_target.clear();
-        last_click_ms = 0;
+        previous.clear();
+        recognized = false;
+        modifiers = {};
     }
 };
 
@@ -279,7 +276,7 @@ export View SftpPanel(
     const auto& divider = UseEnvironment<DividerStyle>();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const bool dark = theme.brightness == ThemeBrightness::Dark;
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const auto registry = UseService<SftpStoreRegistry>();
@@ -375,7 +372,7 @@ export View SftpPanel(
     };
 
     auto open_directory_menu = [menu, dialogs, sftp, store, tasks, toast, cur_path, visible_paths,
-                                select_all_visible, trigger_upload_picker](Point pos) {
+                                select_all_visible, trigger_upload_picker, fluent = pal.fluent](Point pos) {
         std::vector<MenuEntry> items;
         items.emplace_back(MenuItem(app::strings::sftp_mkdir, [dialogs, sftp, store, tasks, toast] {
             PromptNewFolder(dialogs, sftp, store, tasks, toast);
@@ -388,7 +385,7 @@ export View SftpPanel(
         items.emplace_back(MenuItem(app::strings::sftp_refresh, [sftp, store, tasks, cur_path] {
             RefreshRemoteDir(sftp, store, tasks, cur_path);
         }));
-        menu.ShowAt(pos, std::move(items));
+        menu.ShowAt(pos, std::move(items), fluent ? MenuOptions{.width = 176.0F} : MenuOptions{});
     };
 
     const auto shared_entries = std::make_shared<std::vector<pssh::SftpEntry>>(visible_entries);
@@ -402,18 +399,31 @@ export View SftpPanel(
                               sftp, store, dialogs, picker, application, app_tasks, tasks, window, toast,
                               menu, ptr_state, list_focus, cur_path, select_all_visible, trigger_upload_picker,
                               colors, pal, fonts, dark, is_compact](std::size_t row_idx) -> View {
-        const TextStyle name_style{fonts.Ui(14.0F).WithWeight(FontWeight::Regular), colors.on_surface};
+        const TextStyle name_style{fonts.Ui(pal.fluent ? 12.5F : 14.0F).WithWeight(FontWeight::Regular), colors.on_surface};
+        // 名称列的箭头提供单击入口，行本身继续支持选择与双击
+        auto open_folder = [sftp, store, tasks, ptr_state](std::string path) {
+            return IconActionButton(
+                app::images::icon_chevron_right,
+                app::strings::sftp_open,
+                [sftp, store, tasks, ptr_state, path] {
+                    ptr_state->ClearClickHistory();
+                    RefreshRemoteDir(sftp, store, tasks, path);
+                },
+                IconButtonSize::Compact)
+                .Key("sftp:open:" + path);
+        };
         if (has_parent_row && row_idx == 0U) {
             const bool parent_selected = store->selection.IsParentSelected();
             return Row {
                 Row {
                     GlyphIcon(app::images::icon_folder, 16.5F, colors.primary),
-                    Text("..").Style(name_style),
+                    Text("..").Style(name_style).With(Grow(1.0F)),
+                    open_folder(pssh::ParentRemotePath(cur_path)),
                 }.With(Grow(2.5F), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
-                Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 84.0F}),
-                is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 96.0F})),
-                is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = 132.0F})),
-                Spacer().With(Grow(0.0F), Frame{.width = 88.0F}),
+                Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = pal.fluent ? 96.0F : 84.0F}),
+                is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = pal.fluent ? 112.0F : 96.0F})),
+                is_compact ? View{} : View(Text("—").Style({fonts.Mono(11.5F), pal.text_muted}).With(Frame{.width = pal.fluent ? 144.0F : 132.0F})),
+                Spacer().With(Grow(0.0F), Frame{.width = pal.fluent ? 96.0F : 88.0F}),
             }
                 .With(
                     Frame{.height = 36.0F},
@@ -434,17 +444,17 @@ export View SftpPanel(
                             .placement = IndicationPlacement::BehindContent,
                         },
                     })
+                .With(MultiTapGesture{.maximum_interval = std::chrono::milliseconds(500)})
                 .On<ViewEvents::PointerIntercept>([ptr_state](const PointerEvent& event) {
-                    if ((event.type == PointerEventType::Down || event.type == PointerEventType::Up) &&
-                        event.changed_button == PointerButton::Primary) {
-                        ptr_state->last_primary_mods = event.modifiers;
-                    }
-                    return false;
+                    return ptr_state->Observe(event);
+                })
+                .On<MultiTapEvents::Recognized>([ptr_state](const MultiTapEvent&) {
+                    ptr_state->recognized = true;
                 })
                 .OnClick([sftp, store, tasks, cur_path, ptr_state, list_focus] {
                     (void)list_focus.RequestFocus(false);
                     KeyModifiers mods{};
-                    if (ptr_state->ConsumeClickAndCheckDouble(ps::kSftpParentRowKey, mods)) {
+                    if (ptr_state->Consume(ps::kSftpParentRowKey, mods)) {
                         RefreshRemoteDir(sftp, store, tasks, pssh::ParentRemotePath(cur_path));
                         return;
                     }
@@ -453,7 +463,7 @@ export View SftpPanel(
                 })
                 .On<ViewEvents::ContextMenuRequested>(
                     [menu, dialogs, sftp, store, tasks, toast, cur_path, shared_paths, ptr_state, list_focus,
-                     select_all_visible, trigger_upload_picker](Point pos) {
+                     select_all_visible, trigger_upload_picker, fluent = pal.fluent](Point pos) {
                         (void)list_focus.RequestFocus(false);
                         ptr_state->ClearClickHistory();
                         store->selection.SelectParent();
@@ -473,7 +483,7 @@ export View SftpPanel(
                         items.emplace_back(MenuItem(app::strings::sftp_refresh, [sftp, store, tasks, cur_path] {
                             RefreshRemoteDir(sftp, store, tasks, cur_path);
                         }));
-                        menu.ShowAt(pos, std::move(items));
+                        menu.ShowAt(pos, std::move(items), fluent ? MenuOptions{.width = 176.0F} : MenuOptions{});
                     })
                 .Key("sftp:parent");
         }
@@ -496,6 +506,7 @@ export View SftpPanel(
                 .Style(name_style)
                 .LineLimit(1)
                 .With(Grow(1.0F)),
+            (is_dir || is_link) ? open_folder(entry.full_path) : View{},
         }.With(Grow(2.5F), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center));
 
         return Row {
@@ -503,19 +514,19 @@ export View SftpPanel(
             Text(size_text)
                 .Style({fonts.Mono(11.5F), colors.on_surface_variant})
                 .LineLimit(1)
-                .With(Frame{.width = 84.0F}),
+                .With(Frame{.width = pal.fluent ? 96.0F : 84.0F}),
             is_compact
                 ? View{}
                 : View(Text(perm_text)
                            .Style({fonts.Mono(11.0F), pal.text_muted})
                            .LineLimit(1)
-                           .With(Frame{.width = 96.0F})),
+                           .With(Frame{.width = pal.fluent ? 112.0F : 96.0F})),
             is_compact
                 ? View{}
                 : View(Text(mtime_text)
                            .Style({fonts.Mono(11.0F), pal.text_muted})
                            .LineLimit(1)
-                           .With(Frame{.width = 132.0F})),
+                           .With(Frame{.width = pal.fluent ? 144.0F : 132.0F})),
             Row {
                 IconActionButton(
                     app::images::icon_download,
@@ -545,7 +556,7 @@ export View SftpPanel(
                     true,
                     true),
             }.With(
-                Frame{.width = 88.0F},
+                Frame{.width = pal.fluent ? 96.0F : 88.0F},
                 Spacing(2.0F),
                 MainAlign(MainAxisAlignment::End),
                 CrossAlign(CrossAxisAlignment::Center)),
@@ -570,18 +581,18 @@ export View SftpPanel(
                     },
                 },
                 Semantics{.selected = selected})
+            .With(MultiTapGesture{.maximum_interval = std::chrono::milliseconds(500)})
             .On<ViewEvents::PointerIntercept>([ptr_state](const PointerEvent& event) {
-                if ((event.type == PointerEventType::Down || event.type == PointerEventType::Up) &&
-                    event.changed_button == PointerButton::Primary) {
-                    ptr_state->last_primary_mods = event.modifiers;
-                }
-                return false;
+                return ptr_state->Observe(event);
+            })
+            .On<MultiTapEvents::Recognized>([ptr_state](const MultiTapEvent&) {
+                ptr_state->recognized = true;
             })
             .OnClick([dialogs, sftp, store, application, tasks, toast, ptr_state, list_focus,
                       entry, is_dir, is_link, is_file, shared_paths] {
                 (void)list_focus.RequestFocus(false);
                 KeyModifiers mods{};
-                if (ptr_state->ConsumeClickAndCheckDouble(entry.full_path, mods)) {
+                if (ptr_state->Consume(entry.full_path, mods)) {
                     if (is_dir || is_link) {
                         RefreshRemoteDir(sftp, store, tasks, entry.full_path);
                     } else if (is_file) {
@@ -596,7 +607,7 @@ export View SftpPanel(
             })
             .On<ViewEvents::ContextMenuRequested>(
                 [menu, dialogs, sftp, store, picker, application, app_tasks, tasks, window, toast,
-                 ptr_state, list_focus, entry, shared_entries, shared_paths, select_all_visible](Point pos) {
+                 ptr_state, list_focus, entry, shared_entries, shared_paths, select_all_visible, fluent = pal.fluent](Point pos) {
                     (void)list_focus.RequestFocus(false);
                     ptr_state->ClearClickHistory();
                     store->selection.PrepareContextMenu(entry.full_path);
@@ -668,7 +679,7 @@ export View SftpPanel(
                             PromptDeleteEntries(dialogs, sftp, store, tasks, toast, targets);
                         }));
 
-                    menu.ShowAt(pos, std::move(items));
+                    menu.ShowAt(pos, std::move(items), fluent ? MenuOptions{.width = 184.0F} : MenuOptions{});
                 })
             .Key(entry.full_path);
     };
@@ -717,10 +728,10 @@ export View SftpPanel(
     const TextStyle col_hd{fonts.Ui(11.0F).WithWeight(FontWeight::Medium), pal.text_muted};
     View table_header = Row {
         Text(app::strings::sftp_col_name).Style(col_hd).LineLimit(1).With(Grow(2.5F)),
-        Text(app::strings::sftp_col_size).Style(col_hd).LineLimit(1).With(Frame{.width = 84.0F}),
-        is_compact ? View{} : View(Text(app::strings::sftp_col_perms).Style(col_hd).LineLimit(1).With(Frame{.width = 96.0F})),
-        is_compact ? View{} : View(Text(app::strings::sftp_col_mtime).Style(col_hd).LineLimit(1).With(Frame{.width = 132.0F})),
-        Text(app::strings::sftp_col_actions).Style(col_hd).Align(TextAlign::Trailing).LineLimit(1).With(Frame{.width = 88.0F}),
+        Text(app::strings::sftp_col_size).Style(col_hd).LineLimit(1).With(Frame{.width = pal.fluent ? 96.0F : 84.0F}),
+        is_compact ? View{} : View(Text(app::strings::sftp_col_perms).Style(col_hd).LineLimit(1).With(Frame{.width = pal.fluent ? 112.0F : 96.0F})),
+        is_compact ? View{} : View(Text(app::strings::sftp_col_mtime).Style(col_hd).LineLimit(1).With(Frame{.width = pal.fluent ? 144.0F : 132.0F})),
+        Text(app::strings::sftp_col_actions).Style(col_hd).Align(TextAlign::Trailing).LineLimit(1).With(Frame{.width = pal.fluent ? 96.0F : 88.0F}),
     }.With(
         Frame{.height = 28.0F},
         Padding(EdgeInsets::Symmetric(12.0F, 0.0F)),
@@ -784,6 +795,7 @@ export View SftpPanel(
             ? IconActionButton(app::images::icon_close, app::strings::action_hide_sftp, on_close, IconButtonSize::Compact)
             : View{},
     }.With(
+        pal.fluent ? Frame{.height = 36.0F} : Frame{},
         Padding(EdgeInsets::Symmetric(12.0F, 4.0F)),
         Spacing(7.0F),
         CrossAlign(CrossAxisAlignment::Center),
@@ -816,7 +828,7 @@ export View SftpPanel(
         }.With(CrossAlign(CrossAxisAlignment::Stretch), Background(pal.panel_bg));
     }
 
-    // 列表主区域直接作为外层 Column 的伸缩子节点并绑定稳定 Key 与定高 VirtualList，杜绝点击选中时容器重建导致滚动条跳回顶部
+    // 列表与各行使用稳定标识，保持滚动位置和选择状态
     View list_area = Column {
         VirtualList(total_row_count, std::move(build_virtual_row))
             .Controller(scroll_ctl)
@@ -919,7 +931,7 @@ export View SftpPanel(
 
     std::vector<View> panel_parts;
     panel_parts.push_back(Theme {
-        SftpToolbarTheme(field_style),
+        SftpToolbarTheme(field_style, pal.fluent),
         std::move(toolbar),
     }.Key("sftp_toolbar"));
     panel_parts.push_back(Divider().Key("sftp_div_top"));

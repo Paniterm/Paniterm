@@ -14,7 +14,7 @@
 - HuxerUI 0.9.7 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
 - HuxerUI 0.9.7 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。[GTK 4.16 的 Cairo 快照](https://github.com/GNOME/gtk/blob/4.16.13/gtk/gtksnapshot.c#L2320-L2344) 还会缩放平移量，导致首页 SVG 图标移出裁剪区域。补丁让 Cairo 在节点的局部坐标系中绘制，再由 GSK 应用变换。
 - [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，[资源构建补丁](../patches/huxerui-resources.patch) 此时通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
-- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
+- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，资源部署在 `bin/HuxerUI/`。Windows 和 Linux 使用 `bin/paniterm.resources/`。[界面测试](../tests/test_theme.cpp) 根据平台从测试程序旁加载资源。
 - SDK 构建规则依赖 `mcpp.plugins 0.26.1`。根包将其统一覆盖为 `0.31.0`，否则构建程序会同时加载两版 `mcpp.dist.appimage`。
 - Windows 上用临时 `USERPROFILE` 隔离启动时，需在临时目录内创建 `AppData\Local`。SDK 通过 `SHGetKnownFolderPath` 查询该目录，仅设置 `LOCALAPPDATA` 会导致启动时报 `could not resolve Local App Data`。
 - Windows 旧版安装包和 HuxerUI 模板生成的 Burn 升级标识不同。[Bundle.wxs.in](../platform/windows/package/Bundle.wxs.in) 沿用 v0.2.7 的 `UpgradeCode`，MSI 仍由应用 ID 加 `.msi` 派生。更新模板时用 [分发测试](../tests/test_distribution.py) 核对两者。
@@ -52,3 +52,14 @@
 ## 10. `Lib-DeviceIO` 串口能力边界
 - [mcpp.lock](../mcpp.lock) 锁定的上游提交已使用 `-DDEVICEIO_USB_BACKEND`，在引入 `libusb.h` 前定义 `NOMINMAX`，并为非 Android Linux 启用 `HAVE_CLOCK_GETTIME`，无需额外补丁。
 - 串口通过 `huxerui.deviceio` 模块的 `EnumerateAsync()` 按端口名称匹配 `SerialPortId`，再调用 `OpenAsync(SerialPortId, SerialSettings)`，不能直接打开 `/dev/pts/*` 路径。`SerialSettings` 仅支持 1 或 2 个停止位，不支持软硬件流控。串口 UI 与 `ValidateSerialConfig` 遵循相同限制。
+
+## 11. 带图标的下拉项需要根节点语义标签
+
+- HuxerUI 0.9.5 的 `Select` 按选项根节点读取语义标签。只有内部的 `Text` 带有文案时，图文行在首次测量就可能抛出 `Select item requires a non-empty semantic label on its root View`，例如进入设置页时显示的字体下拉框
+- [DropdownSelect](../src/ui/ui_kit.cppm) 同时在纯文字和图文选项的根节点设置 `Semantics{.label = option.label}`，并保留控件自身的 `Label`。修改选项模板后同时验证自动字体和已选字体
+
+## 12. 页面过渡与共享元素的适用范围
+
+- 在相同布局位置切换设置、密钥与会话页面时，匿名容器可能复用同一份 `UseSharedTransition` 状态。过渡期间两棵树并存，HuxerUI 会因重复挂载作用域而中止渲染
+- [Workspace](../src/ui/app.cppm) 为工作区、主页正文和各页面分配稳定且不同的 `Key`。共享过渡用于导航栏宽度变化。HUI 0.9.5 的 `SharedBounds` 在内容重绘或参与节点被裁剪时可能跳过配对或提前终止
+- Fluent 切页用 [PageMotion](../src/ui/fluent_motion.cppm) 记录正文在窗口中的范围，`UseSceneTransition` 将旧画面裁剪至该范围并在 195 ms 内淡出。新页面保持不透明，分段控件、导航和终端保持独立。验证时在动画中途刷新内容，检查旧画面的透明度仍在变化

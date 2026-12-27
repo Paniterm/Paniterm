@@ -10,6 +10,10 @@
 
 A sleek, modern, cross-platform SSH & terminal client rooted in simplicity — built with **C++23 Modules**, `mcpp`, `HuxerUI`, `huxerui.terminal`, and `libssh2` (formerly *Panicle*).
 
+Choose Huxer UI (default) or the Windows 11–inspired Fluent UI under **Settings → General → UI Style**. Changes take effect immediately and keep open sessions connected. Light, dark and system color modes work independently.
+
+Fluent UI places hosts, recent connections, system SSH, keys and settings in the navigation pane. Press `Ctrl+F` to search hosts. Drag the right edge of the pane to resize it or double-click to reset its width.
+
 ## Name Origin
 
 **Paniterm** blends **Panicle** and **Terminal**:
@@ -46,6 +50,8 @@ mcpp run
 # Run unit tests
 mcpp test
 ```
+
+`mcpp test` enables `huxerui.testing` to check navigation animations and SFTP folder interactions in a headless window. The tests use an in-memory directory tree and require no SSH server.
 
 ### Windows x64 packages
 

@@ -7,6 +7,8 @@ import huxerui.terminal;
 import app.resources;
 import paniterm.workspace;
 import paniterm.ui.icons;
+import paniterm.ui.fluent_motion;
+import paniterm.ui.fluent_theme;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
 
@@ -211,10 +213,37 @@ export bool HandleTabKeyShortcut(
     return false;
 }
 
+// FillViewport 将滚动视口宽度作为最小约束传入，仅在所有标签已到下限时才横向溢出
+class EqualTabRow final : public Layout<EqualTabRow> {
+public:
+    using Layout::Layout;
+
+    static LayoutResult Measure(LayoutContext& context, ViewNode& node, Constraints limits) {
+        const float count = static_cast<float>(std::max(std::size_t{1}, node.ChildCount()));
+        const float width = std::clamp((limits.min_width + 4.0F) / count - 4.0F, 118.0F, 160.0F);
+        LayoutResult result;
+        float x = 0.0F;
+        for (auto& child : node.Children()) {
+            context.Measure(child, Constraints{width, width, 32.0F, 32.0F});
+            result.Place(child, {x, 0.0F});
+            x += width + 4.0F;
+        }
+        result.SetSize(limits.Constrain({x - 4.0F, 32.0F}));
+        return result;
+    }
+};
+
 // 让会话标签间的缝隙和末尾空白先于滚动容器命中拖动区，标签自身优先响应点击
-export View TitleBarTabs(std::vector<View> tabs) {
+export View TitleBarTabs(std::vector<View> tabs, bool fluent = false) {
     if (tabs.empty()) {
         return Spacer().With(Grow(1.0F));
+    }
+    if (fluent) {
+        return ScrollView(EqualTabRow(std::move(tabs)).With(
+                WindowDragRegion{}, Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center),
+                Semantics{.role = SemanticRole::TabList}))
+            .ScrollAxis(Axis::Horizontal).FillViewport()
+            .With(Grow(1.0F), Frame{.height = 32.0F}, ScrollPhysics{.overscroll = OverscrollMode::Disabled});
     }
     return ScrollPane(
         Row(std::move(tabs)).With(
@@ -236,10 +265,11 @@ export View UnifiedTabStrip(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
     const MenuHandle menu = UseMenu();
     const ViewHandle jump_anchor = UseViewHandle();
+    const State<std::optional<LayerId>> jump = UseState(std::optional<LayerId>{});
     const ps::WorkspaceTabs& current = tabs;
     const std::size_t count = current.tabs.size();
 
@@ -252,16 +282,16 @@ export View UnifiedTabStrip(
                                on_home ? colors.on_surface : colors.on_surface_variant})
                        .LineLimit(1)),
     }.With(
-        Frame{.height = 28.0F},
-        Padding(is_compact ? EdgeInsets::Symmetric(8.0F, 0.0F) : EdgeInsets::Symmetric(10.0F, 0.0F)),
+        Frame{.height = pal.fluent ? 32.0F : 28.0F},
+        Padding(is_compact ? EdgeInsets::Symmetric(8.0F, 0.0F) : EdgeInsets::Symmetric(pal.fluent ? 12.0F : 10.0F, 0.0F)),
         Spacing(is_compact ? 0.0F : 6.0F),
         CrossAlign(CrossAxisAlignment::Center),
-        CornerRadius(6.5F),
-        Background(on_home ? colors.surface_container_high : Color::Transparent()),
-        Border{on_home ? pal.border_default : Color::Transparent(), on_home ? 1.0F : 0.0F},
+        CornerRadius(pal.fluent ? 5.0F : 6.5F),
+        Background(on_home ? (pal.fluent ? pal.checked : colors.surface_container_high) : Color::Transparent()),
+        Border{on_home && !pal.fluent ? pal.border_default : Color::Transparent(), on_home ? 1.0F : 0.0F},
         Tooltip(app::strings::nav_home),
         Indication{
-            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.5F}},
+            .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{pal.fluent ? 5.0F : 6.5F}},
             .hover = IndicationLayer{
                 .fill = on_home ? Color::Transparent() : colors.surface_container,
                 .placement = IndicationPlacement::BehindContent,
@@ -276,36 +306,63 @@ export View UnifiedTabStrip(
             },
         },
         Semantics{.role = SemanticRole::Tab, .label = UseString(app::strings::nav_home), .selected = on_home})
-     .OnClick([cb = callbacks.on_select_home] {
+     .LayoutValue<IndicatorTarget>(on_home)
+    .OnClick([cb = callbacks.on_select_home] {
          if (cb) cb();
      });
 
-    View quick_jump = IconActionButton(
-        app::images::icon_chevron_down,
-        app::strings::nav_quick_jump,
-        [menu, jump_anchor, tabs, callbacks] {
-            const ps::WorkspaceTabs ws = tabs.Get();
-            std::vector<MenuEntry> entries;
-            entries.emplace_back(MenuItem(app::strings::nav_home, [cb = callbacks.on_select_home] {
+    auto toggle_jump = [menu, jump_anchor, jump, tabs, callbacks, on_home, fluent = pal.fluent] {
+        if (const auto id = jump.Get()) {
+            jump = std::nullopt;
+            (void)menu.Dismiss(*id);
+            return;
+        }
+        const ps::WorkspaceTabs ws = tabs.Get();
+        std::vector<MenuEntry> entries;
+        entries.emplace_back(MenuItem(app::images::icon_home, app::strings::nav_home,
+            [jump, cb = callbacks.on_select_home] {
+                jump = std::nullopt;
                 if (cb) cb();
-            }));
-            if (!ws.tabs.empty()) {
-                entries.emplace_back(MenuSection{});
-                for (const auto& t : ws.tabs) {
-                    entries.emplace_back(MenuItem(t.title, [tabs, cb = callbacks.on_select_tab, id = t.id] {
-                        if (cb) cb(id);
-                        else tabs.Update([id](ps::WorkspaceTabs& w) { w.active = id; });
-                    }));
-                }
-            }
+            }).Checked(on_home));
+        if (!ws.tabs.empty()) {
             entries.emplace_back(MenuSection{});
-            entries.emplace_back(MenuItem(app::strings::tab_new, [cb = callbacks.on_new_shell] {
+            for (const auto& t : ws.tabs) {
+                const auto icon = fluent && t.ssh_config ? OsLogoResource(t.os_kind) : KindGlyph(t.kind);
+                entries.emplace_back(MenuItem(icon, t.title, [jump, tabs, cb = callbacks.on_select_tab, id = t.id] {
+                    jump = std::nullopt;
+                    if (cb) cb(id);
+                    else tabs.Update([id](ps::WorkspaceTabs& w) { w.active = id; });
+                }).Checked(!on_home && ws.active == t.id));
+            }
+        }
+        entries.emplace_back(MenuSection{});
+        entries.emplace_back(MenuItem(app::images::icon_terminal, app::strings::tab_new,
+            [jump, cb = callbacks.on_new_shell] {
+                jump = std::nullopt;
                 if (cb) cb();
             }));
-            menu.Show(jump_anchor, std::move(entries));
-        },
-        IconButtonSize::Compact)
-        .With(jump_anchor);
+        MenuOptions options;
+        if (fluent) options.width = 228.0F;
+        options.on_dismiss_request = [menu, jump] {
+            const auto id = jump.Get();
+            jump = std::nullopt;
+            if (id) (void)menu.Dismiss(*id);
+        };
+        jump = menu.Show(jump_anchor, std::move(entries), std::move(options));
+    };
+    View quick_jump = pal.fluent
+        ? View(Row {
+            GlyphIcon(app::images::icon_chevron_down, 14.0F, colors.on_surface)
+                .With(Rotation(AnimateTo(jump.Get() ? 180.0F : 0.0F,
+                    TweenSpec{0.24, CubicBezierCurve{0.22F, 1.0F, 0.36F, 1.0F}}))),
+        }.With(jump_anchor, Frame{.width = 24.0F, .height = 28.0F}, CornerRadius(5.0F),
+            MainAlign(MainAxisAlignment::Center), CrossAlign(CrossAxisAlignment::Center),
+            Background(jump.Get() ? pal.checked : Color::Transparent()), FluentFeedback(pal.surface_hover, pal.press),
+            Tooltip(app::strings::nav_quick_jump),
+            Semantics{.role = SemanticRole::Button, .label = UseString(app::strings::nav_quick_jump)})
+            .OnClick(toggle_jump))
+        : IconActionButton(app::images::icon_chevron_down, app::strings::nav_quick_jump,
+            toggle_jump, IconButtonSize::Compact).With(jump_anchor);
 
     std::vector<View> tab_views;
     tab_views.reserve(count);
@@ -325,7 +382,7 @@ export View UnifiedTabStrip(
             (tab.kind == ps::SessionKind::Ssh || tab.kind == ps::SessionKind::Sftp) && tab.ssh_config.has_value();
 
         View leading_icon = use_os_logo
-            ? OsLogoIcon(tab.os_kind, 14.0F)
+            ? OsLogoIcon(tab.os_kind, pal.fluent ? 15.0F : 14.0F)
             : GlyphIcon(KindGlyph(tab.kind), 13.5F, icon_color);
 
         View item = Row {
@@ -337,25 +394,27 @@ export View UnifiedTabStrip(
                 .Style({fonts.Ui(12.0F).WithWeight(active ? FontWeight::Medium : FontWeight::Regular),
                         label_color})
                 .LineLimit(1)
-                .With(Frame{.max_width = is_compact ? 110.0F : 168.0F}),
+                .Overflow(TextOverflow::Ellipsis)
+                .With(pal.fluent ? Frame{} : Frame{.max_width = is_compact ? 110.0F : 168.0F},
+                        Grow(pal.fluent ? 1.0F : 0.0F)),
             IconActionButton(
                 app::images::icon_close,
                 app::strings::tab_close,
                 [on_close = callbacks.on_close, tab_id] {
                     if (on_close) on_close(tab_id);
                 },
-                IconButtonSize::Compact),
+                IconButtonSize::TabClose),
         }
             .With(
-                Frame{.height = 28.0F},
+                pal.fluent ? Frame{.height = 32.0F, .min_width = 118.0F, .max_width = 160.0F} : Frame{.height = 28.0F},
                 Padding(EdgeInsets{.top = 0.0F, .right = 3.0F, .bottom = 0.0F, .left = 9.0F}),
                 Spacing(6.0F),
                 CrossAlign(CrossAxisAlignment::Center),
-                CornerRadius(6.5F),
-                Border{active ? pal.border_default : Color::Transparent(), active ? 1.0F : 0.0F},
-                Background(active ? colors.surface_container_high : Color::Transparent()),
+                CornerRadius(pal.fluent ? 5.0F : 6.5F),
+                Border{active && !pal.fluent ? pal.border_default : Color::Transparent(), active ? 1.0F : 0.0F},
+                Background(active ? (pal.fluent ? pal.checked : colors.surface_container_high) : Color::Transparent()),
                 Indication{
-                    .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{6.5F}},
+                    .geometry = IndicationGeometry{.clip_corner_radii = CornerRadii{pal.fluent ? 5.0F : 6.5F}},
                     .hover = IndicationLayer{
                         .fill = active ? Color::Transparent() : colors.surface_container,
                         .placement = IndicationPlacement::BehindContent,
@@ -370,12 +429,13 @@ export View UnifiedTabStrip(
                     },
                 },
                 Semantics{.role = SemanticRole::Tab, .selected = active})
+            .LayoutValue<IndicatorTarget>(active)
             .OnClick([tabs, cb = callbacks.on_select_tab, tab_id] {
                 if (cb) cb(tab_id);
                 else tabs.Update([tab_id](ps::WorkspaceTabs& w) { w.active = tab_id; });
             })
             .On<ViewEvents::ContextMenuRequested>(
-                [menu, tabs, callbacks, tab_id, can_move_left, can_move_right, has_others, can_reconnect](
+                [menu, tabs, callbacks, tab_id, can_move_left, can_move_right, has_others, can_reconnect, fluent = pal.fluent](
                     Point pos) {
                     std::vector<MenuEntry> entries;
                     if (can_reconnect && callbacks.on_reconnect) {
@@ -412,7 +472,7 @@ export View UnifiedTabStrip(
                         MenuItem(app::strings::tab_close_right, [cb = callbacks.on_close_right, tab_id] {
                             if (cb) cb(tab_id);
                         }).Enabled(can_move_right));
-                    menu.ShowAt(pos, std::move(entries));
+                    menu.ShowAt(pos, std::move(entries), fluent ? MenuOptions{.width = 192.0F} : MenuOptions{});
                 })
             .Key(tab_id);
 
@@ -422,12 +482,13 @@ export View UnifiedTabStrip(
     return Row {
         std::move(home_tab),
         std::move(quick_jump),
-        TitleBarTabs(std::move(tab_views)),
+        TitleBarTabs(std::move(tab_views), pal.fluent),
     }.With(
         Grow(1.0F),
         Spacing(4.0F),
+        SelectionIndicator{IndicatorKind::Tabs, on_home ? 0 : current.active.value_or(0), colors.primary, pal.fluent},
         // 标签溢出时也为系统拖动与双击保留一段空白
-        Padding(EdgeInsets{.right = 32.0F}),
+        Padding(EdgeInsets{.right = pal.fluent && is_compact ? 10.0F : 32.0F}),
         CrossAlign(CrossAxisAlignment::Center));
 }
 

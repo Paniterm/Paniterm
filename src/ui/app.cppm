@@ -18,6 +18,8 @@ import paniterm.workspace;
 import paniterm.ui.connect;
 import paniterm.ui.connect_types;
 import paniterm.ui.home;
+import paniterm.ui.fluent_navigation;
+import paniterm.ui.fluent_motion;
 import paniterm.ui.home_form;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
@@ -128,20 +130,22 @@ std::int64_t CurrentEpochMs() noexcept {
         std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// 主工作区：统一 40px 顶栏（主页 + 标签 + 全局工具） + 主页连接管理器 / 会话工作区
+// 主工作区：统一顶栏（主页 + 标签 + 全局工具） + 主页连接管理器 / 会话工作区
 [[huxerui::composable]]
 View Workspace(State<ps::AppSettings> settings_state) {
     const ThemeSpec& theme = UseTheme();
     const pui::PanitermFonts& fonts = UseEnvironment<pui::PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const pui::PanitermPalette pal = pui::BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<pui::PanitermPalette>();
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
     const ps::AppSettings& settings = settings_state;
 
     const State<ps::WorkspaceTabs> tabs = UseState(ps::WorkspaceTabs{});
+    const State<pui::HomeNavigation> navigation = UseState(pui::HomeNavigation{});
+    const ViewHandle search_handle = UseViewHandle();
     const State<bool> on_home = UseState(true);
-    const State<bool> home_form_open = UseState(!is_compact);
+    const State<bool> home_form_open = UseState(pal.fluent ? viewport == ViewportClass::Expanded : !is_compact);
     const State<bool> session_sidebar_open = UseState(!is_compact);
     const State<std::vector<ps::SavedHost>> saved_hosts = UseState(std::vector<ps::SavedHost>{});
     const State<ps::SystemSshDiscovery> system_ssh = UseState(ps::SystemSshDiscovery{});
@@ -150,14 +154,7 @@ View Workspace(State<ps::AppSettings> settings_state) {
     const State<pui::LatencyMap> latency_map = UseState(pui::LatencyMap{});
     const State<std::vector<pt::LocalShellInfo>> local_shells = UseState(std::vector<pt::LocalShellInfo>{});
     const State<std::uint64_t> tunnel_revision = UseState(std::uint64_t{0});
-    const State<pui::QuickConnectForm> home_form_state = UseState(pui::QuickConnectForm{
-        .protocol = ps::SessionProtocol::Ssh,
-        .host = TextEditingValue{},
-        .port = TextEditingValue::FromText(std::to_string(settings.default_port)),
-        .username = TextEditingValue::FromText(settings.default_username),
-        .remember_credentials = true,
-        .default_remote_dir = TextEditingValue::FromText(settings.default_sftp_dir),
-    });
+    const State<pui::QuickConnectForm> home_form_state = UseState(pui::MakeEmptyRemoteForm(settings));
 
     const TaskScope tasks = UseTaskScope();
     const TaskScope app_tasks = UseApplicationTaskScope();
@@ -382,15 +379,25 @@ View Workspace(State<ps::AppSettings> settings_state) {
         }
     };
 
+    const auto scene = UseSceneTransition();
+    const pui::PageMotion workspace_motion{scene, UseState(pui::PageRegion{}).Get()};
+    const pui::PageMotion home_motion{scene, UseState(pui::PageRegion{}).Get()};
+    auto show_session = [on_home, workspace_motion, fluent = pal.fluent] {
+        if (fluent && on_home.Get()) {
+            workspace_motion.Run([on_home] { on_home = false; });
+        } else {
+            on_home = false;
+        }
+    };
     auto on_connect = [tabs, tasks, app_tasks, dialogs, toast, bump_tunnel_revision, bump_system_ssh,
-                       on_ssh_connected, on_os_detected, settings_state, on_home](pui::ConnectRequest req) {
-        on_home = false;
+                       on_ssh_connected, on_os_detected, settings_state, show_session](pui::ConnectRequest req) {
+        show_session();
         OpenSshRequestTab(
             tabs, tasks, app_tasks, dialogs, toast, bump_tunnel_revision, settings_state.Get(), std::move(req),
             bump_system_ssh, on_ssh_connected, on_os_detected);
     };
-    auto on_open_local_shell = [tabs, tasks, on_home](std::string shell_path) {
-        on_home = false;
+    auto on_open_local_shell = [tabs, tasks, show_session](std::string shell_path) {
+        show_session();
         OpenLocalShellTab(tabs, tasks, std::move(shell_path));
     };
     auto on_open_serial_dialog = [dialogs, on_connect] {
@@ -417,13 +424,29 @@ View Workspace(State<ps::AppSettings> settings_state) {
             });
         });
     };
-    auto on_pick_key = [dialogs, bump_system_ssh](std::function<void(std::string)> on_pick) {
-        pui::ShowKeyManagerDialog(dialogs, std::move(on_pick), bump_system_ssh);
+    auto on_pick_key = [dialogs, bump_system_ssh, fluent = pal.fluent](std::function<void(std::string)> on_pick) {
+        pui::ShowKeyManagerDialog(dialogs, std::move(on_pick), bump_system_ssh, fluent);
     };
-    auto open_keys_dialog = [dialogs, bump_system_ssh] {
+    auto open_page = [navigation, on_home, workspace_motion, home_motion, fluent = pal.fluent](
+                         pui::HomePage page, bool known = false) {
+        auto select = [navigation, on_home, page, known] {
+            pui::OpenHomePage(navigation, page, known);
+            on_home = true;
+        };
+        if (fluent && !on_home.Get()) {
+            workspace_motion.Run(select);
+        } else if (fluent && navigation.Get().page != page) {
+            home_motion.Run(select);
+        } else {
+            select();
+        }
+    };
+    auto open_keys_dialog = [dialogs, bump_system_ssh, open_page, fluent = pal.fluent] {
+        if (fluent) return open_page(pui::HomePage::Keys);
         pui::ShowKeyManagerDialog(dialogs, {}, bump_system_ssh);
     };
-    auto open_settings_dialog = [dialogs, settings_state, open_keys_dialog] {
+    auto open_settings_dialog = [dialogs, settings_state, open_keys_dialog, open_page, fluent = pal.fluent] {
+        if (fluent) return open_page(pui::HomePage::Settings);
         (void)pui::ShowSettingsDialog(dialogs, settings_state, open_keys_dialog);
     };
     auto open_advanced_session_dialog = [dialogs, saved_hosts, on_connect, on_save_host, on_pick_key](
@@ -447,7 +470,13 @@ View Workspace(State<ps::AppSettings> settings_state) {
             on_save_host,
             on_pick_key);
     };
-    auto open_add_session_shortcut = [on_home, home_form_open] {
+    auto open_add_session_shortcut = [on_home, home_form_open, open_page, home_form_state, settings_state, fluent = pal.fluent] {
+        if (fluent) {
+            open_page(pui::HomePage::Hosts);
+            if (!home_form_state.Get().editing_host_id.empty()) {
+                home_form_state = pui::MakeEmptyRemoteForm(settings_state.Get());
+            }
+        }
         on_home = true;
         home_form_open = true;
     };
@@ -465,10 +494,24 @@ View Workspace(State<ps::AppSettings> settings_state) {
     };
 
     const pui::TabCallbacks tab_callbacks{
-        .on_select_home = [on_home] { on_home = true; },
-        .on_select_tab = [tabs, on_home](ps::TabId id) {
-            tabs.Update([id](ps::WorkspaceTabs& w) { w.active = id; });
-            on_home = false;
+        .on_select_home = [on_home, workspace_motion, fluent = pal.fluent] {
+            if (on_home.Get()) return;
+            if (fluent) {
+                workspace_motion.Run([on_home] { on_home = true; });
+            } else {
+                on_home = true;
+            }
+        },
+        .on_select_tab = [tabs, on_home, workspace_motion, fluent = pal.fluent](ps::TabId id) {
+            auto select = [tabs, on_home, id] {
+                tabs.Update([id](ps::WorkspaceTabs& w) { w.active = id; });
+                on_home = false;
+            };
+            if (fluent && (on_home.Get() || tabs.Get().active != id)) {
+                workspace_motion.Run(select);
+            } else {
+                select();
+            }
         },
         .on_new_shell = [on_open_local_shell] { on_open_local_shell({}); },
         .on_add_session = open_add_session_shortcut,
@@ -533,7 +576,8 @@ View Workspace(State<ps::AppSettings> settings_state) {
 
     View main_area;
     if (showing_home) {
-        const std::size_t host_cnt = saved_hosts.Get().size();
+        const auto counts = pui::HomePageCounts(saved_hosts.Get(), current_tabs, system_ssh.Get());
+        const std::size_t host_cnt = pal.fluent ? counts[0] : saved_hosts.Get().size();
         const std::size_t open_cnt = current_tabs.tabs.size();
         View home_status = Row {
             pui::StatusDot(pal.success, 6.5F),
@@ -567,8 +611,15 @@ View Workspace(State<ps::AppSettings> settings_state) {
                 .on_refresh_latency = bump_latency,
             });
 
-        main_area = Column {
-            pui::HomeManager(
+        const auto page = navigation.Get().page;
+        View content;
+        if (pal.fluent && page == pui::HomePage::Keys) {
+            content = pui::KeysPage(bump_system_ssh, navigation.Get().known_hosts)
+                .Key(navigation.Get().known_hosts ? "known_hosts_page" : "keys_page");
+        } else if (pal.fluent && page == pui::HomePage::Settings) {
+            content = pui::SettingsDialogContent(std::nullopt, settings_state, open_keys_dialog).Key("settings_page");
+        } else {
+            content = pui::HomeManager(
                 std::move(left_form),
                 saved_hosts.Get(),
                 system_ssh.Get(),
@@ -576,16 +627,17 @@ View Workspace(State<ps::AppSettings> settings_state) {
                 latency_map.Get(),
                 settings,
                 home_form_open,
+                navigation,
                 pui::HomeManagerCallbacks{
-                    .on_launch_saved = [saved_hosts, tabs, on_home, on_connect, home_form_state, home_form_open](
+                    .on_launch_saved = [saved_hosts, tabs, select_tab = tab_callbacks.on_select_tab,
+                                        on_connect, home_form_state, home_form_open](
                                            ps::SavedHost h, bool force_new) {
                         if (!force_new) {
                             for (const auto& t : tabs.Get().tabs) {
                                 if ((!t.saved_host_id.empty() && t.saved_host_id == h.id) ||
                                     (t.ssh_config.has_value() && t.ssh_config->host == h.host &&
                                      t.ssh_config->port == h.port && t.ssh_config->username == h.username)) {
-                                    tabs.Update([id = t.id](ps::WorkspaceTabs& w) { w.active = id; });
-                                    on_home = false;
+                                    select_tab(t.id);
                                     return;
                                 }
                             }
@@ -646,12 +698,28 @@ View Workspace(State<ps::AppSettings> settings_state) {
                         home_form_open = true;
                     },
                     .on_open_local_menu = show_local_menu_at,
-                    .on_open_keys = open_keys_dialog,
+                    .on_open_keys = [open_keys_dialog, open_page, fluent = pal.fluent] {
+                        if (fluent) open_page(pui::HomePage::Keys, true);
+                        else open_keys_dialog();
+                    },
+                    .on_add_host = open_add_session_shortcut,
                     .on_refresh_system_ssh = bump_system_ssh,
                     .on_refresh_latency = bump_latency,
                 })
-                .Key("home_manager")
-                .With(Grow(1.0F)),
+                .Key("home_manager");
+        }
+        if (pal.fluent) {
+            content = Row {
+                pui::NavigationRail(navigation, counts, is_compact, [open_page](pui::HomePage next) { open_page(next); })
+                    .Key("home_navigation"),
+                Divider(Axis::Vertical),
+                Column {
+                    std::move(content).With(Grow(1.0F), Background(pal.chrome_bg)),
+                }.With(home_motion.region, Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch)).Key("home_body"),
+            }.With(CrossAlign(CrossAxisAlignment::Stretch));
+        }
+        main_area = Column {
+            std::move(content).With(Grow(1.0F)),
             Divider(),
             std::move(home_status),
         }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
@@ -728,6 +796,38 @@ View Workspace(State<ps::AppSettings> settings_state) {
         Frame{.width = 1.0F, .height = 16.0F},
         Background(pal.border_default));
 
+    View global_search;
+    if (pal.fluent && !is_compact) {
+        const bool wide = viewport == ViewportClass::Expanded;
+        const float search_width = wide ? 288.0F : 176.0F;
+        const auto& search = navigation.Get().search;
+        View input = TextField(search)
+            .LeadingIcon(app::images::icon_search)
+            .Placeholder(app::strings::nav_search)
+            .OnChanged([navigation, on_home](const TextEditingValue& value) {
+                navigation.Update([value](pui::HomeNavigation& next) {
+                    next.search = value;
+                    if (next.page == pui::HomePage::Settings || next.page == pui::HomePage::Keys) {
+                        next.page = pui::HomePage::Hosts;
+                    }
+                });
+                on_home = true;
+            })
+            .With(search_handle, Frame{.width = search_width, .height = 30.0F});
+        global_search = Stack {
+            std::move(input),
+            wide && search.text.empty()
+                ? View(Row {
+                    Text(mcpplibs::os::is_macos ? "⌘F" : "Ctrl+F")
+                        .Style({fonts.Mono(10.0F), pal.subtle_text})
+                        .With(Padding(EdgeInsets::Symmetric(5.0F, 2.0F)), CornerRadius(3.0F),
+                            Border{pal.border_subtle}, Background(pal.input_bg)),
+                }.With(Padding(EdgeInsets{.right = 8.0F})))
+                : View{},
+        }.With(Align{HorizontalAlignment::End, VerticalAlignment::Center});
+    }
+    // 窄窗口优先为会话保留关闭按钮，密钥和配色仍可从导航和设置进入
+    const bool compact_tabs = pal.fluent && is_compact && !current_tabs.tabs.empty();
     View global_right_tools = Row {
         pui::ToolbarActionButton(
             app::images::icon_terminal,
@@ -735,12 +835,12 @@ View Workspace(State<ps::AppSettings> settings_state) {
             [show_local_menu_at, title_local_anchor] { show_local_menu_at(title_local_anchor); })
             .With(title_local_anchor)
             .Key("title_local_menu"),
-        pui::ToolbarActionButton(
+        compact_tabs ? View{} : pui::ToolbarActionButton(
             app::images::icon_key,
             app::strings::action_keys,
             open_keys_dialog)
             .Key("title_keys"),
-        pui::ToolbarActionButton(
+        compact_tabs ? View{} : pui::ToolbarActionButton(
             is_dark ? app::images::icon_sun : app::images::icon_moon,
             app::strings::action_toggle_theme,
             [settings_state, is_dark] {
@@ -762,25 +862,32 @@ View Workspace(State<ps::AppSettings> settings_state) {
         std::move(drawer_env),
         Column {
             WindowTitleBar {
-                std::move(brand_anchor),
-                std::move(title_sep),
+                compact_tabs ? View{} : std::move(brand_anchor),
+                compact_tabs ? View{} : std::move(title_sep),
                 pui::UnifiedTabStrip(tabs, showing_home, tab_callbacks),
+                std::move(global_search),
                 std::move(global_right_tools),
             }.With(
+                pal.fluent ? Frame{.height = 44.0F} : Frame{},
                 Padding(EdgeInsets::Symmetric(8.0F, 0.0F)),
                 Spacing(6.0F),
                 CrossAlign(CrossAxisAlignment::Center),
                 Background(pal.chrome_bg)),
             Divider(),
-            std::move(main_area).With(Grow(1.0F), SafeAreaPadding{.top = false}),
+            Column {
+                std::move(main_area).With(Grow(1.0F), Background(pal.chrome_bg)),
+            }.With(workspace_motion.region, Grow(1.0F), SafeAreaPadding{.top = false}, CrossAlign(CrossAxisAlignment::Stretch)).Key("workspace_body"),
         }
             .With(CrossAlign(CrossAxisAlignment::Stretch), Background(colors.background))
-            .On<ViewEvents::KeyIntercept>([tabs, tab_callbacks, open_settings_dialog, settings_state](const KeyEvent& event) {
+            .On<ViewEvents::KeyIntercept>([tabs, tab_callbacks, open_settings_dialog, settings_state, search_handle, search = pal.fluent && !is_compact](const KeyEvent& event) {
                 if (event.type != KeyEventType::Down) return false;
                 const bool primary = mcpplibs::os::is_macos
                     ? (event.modifiers.meta && !event.modifiers.control)
                     : (event.modifiers.control && !event.modifiers.meta);
                 if (primary && !event.modifiers.alt && !event.modifiers.shift) {
+                    if (search && event.key == Key::F) {
+                        return search_handle.RequestFocus();
+                    }
                     if (event.key == Key::Comma) {
                         open_settings_dialog();
                         return true;
@@ -802,29 +909,10 @@ View Workspace(State<ps::AppSettings> settings_state) {
 
 } // namespace
 
+// 工作区和工具窗口共用同一份设置，切换主题时保留会话状态
 export View App() {
     const State<ps::AppSettings> settings = UseState(ps::LoadAppSettings());
-    const ps::AppSettings& current = settings;
-    const ThemeBrightness brightness =
-        current.theme == ps::ThemePreference::Dark
-            ? ThemeBrightness::Dark
-            : (current.theme == ps::ThemePreference::Light
-                   ? ThemeBrightness::Light
-                   : UseSystemThemeBrightness());
-
-    const pui::PanitermFonts fonts = pui::ResolvePanitermFonts(current);
-    Environment env;
-    env.Set(fonts);
-    if (!current.language.empty()) {
-        env.Set(Locale::FromLanguageTag(current.language));
-    }
-
-    return ProvideEnvironment(
-        std::move(env),
-        HuxerTheme {
-            pui::BuildPanitermThemeSpec(brightness, fonts),
-            Workspace(settings),
-        });
+    return pui::PanitermWindowTheme(settings, Workspace(settings));
 }
 
 const Application application{

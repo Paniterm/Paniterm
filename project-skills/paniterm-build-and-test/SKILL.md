@@ -31,6 +31,6 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 | 依赖 / `build.mcpp` / 平台入口 | `mcpp build && mcpp test` 及 `mcpp run --print-launch --message-format json` |
 | Windows 安装器 | `python -m unittest discover -s tests -p 'test_*.py'` 并按 [发布技能](../paniterm-release/SKILL.md) 在 Windows 独立打包验证 |
 
-- `tests/` 使用 `mcpplibs.mtest` 的 `UTest`，不写独立 `main()`。
+- `tests/` 使用 `mcpplibs.mtest` 的 `UTest`，不写独立 `main()`。[界面交互测试](../../tests/test_theme.cpp) 使用 `huxerui.testing` 的 `UiTest`，由 `[dev-dependencies]` 开启 `testing`。两处 SDK 版本和补丁列表须同步，避免引入未打补丁的第二份 SDK。
 - 规范守卫：
   - 按 [AGENTS.md](../../AGENTS.md) 检查预处理指令、`Use` 子串和单文件行数，覆盖 `platform/windows/package/`。

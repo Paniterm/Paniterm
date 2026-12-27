@@ -710,7 +710,7 @@ export View ConnectSidebar(
     const ThemeSpec& theme = UseTheme();
     const ColorScheme& colors = theme.colors;
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const DialogHandle dialogs = UseDialog();
     const ToastHandle toast = UseToast();
     const MenuHandle menu = UseMenu();

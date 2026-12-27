@@ -3,7 +3,6 @@ export module paniterm.ui.windows;
 import std;
 import huxerui;
 import paniterm.settings;
-import paniterm.ui.palette;
 import paniterm.ui.theme;
 
 using namespace huxerui;
@@ -11,39 +10,16 @@ namespace ps = paniterm::session;
 
 namespace paniterm::ui {
 
-// 工具窗口与主窗口共享 Huxer 主题和用户字体
+// 在窗口主题内读取背景色，确保工具窗口能跟随主窗口切换
 [[huxerui::composable]]
-View ToolWindowRoot(
-    State<ps::AppSettings> settings_state,
-    std::function<View(WindowHandle)> content_factory) {
-    const ps::AppSettings& current = settings_state;
-    const ThemeBrightness brightness =
-        current.theme == ps::ThemePreference::Dark
-            ? ThemeBrightness::Dark
-            : (current.theme == ps::ThemePreference::Light
-                   ? ThemeBrightness::Light
-                   : UseSystemThemeBrightness());
-    const WindowHandle self_window = UseWindow();
-    const PanitermFonts fonts = ResolvePanitermFonts(current);
-    const ThemeSpec theme = BuildPanitermThemeSpec(brightness, fonts);
-
-    Environment env;
-    env.Set(fonts);
-    if (!current.language.empty()) {
-        env.Set(Locale::FromLanguageTag(current.language));
-    }
-
-    return ProvideEnvironment(
-        std::move(env),
-        HuxerTheme {
-            theme,
-            Column {
-                content_factory(self_window),
-            }.With(
-                Grow(1.0F),
-                CrossAlign(CrossAxisAlignment::Stretch),
-                Background(theme.colors.background)),
-        });
+View ToolWindowRoot(std::function<View(WindowHandle)> content_factory) {
+    const ThemeSpec& theme = UseTheme();
+    return Column {
+        content_factory(UseWindow()),
+    }.With(
+        Grow(1.0F),
+        CrossAlign(CrossAxisAlignment::Stretch),
+        Background(theme.colors.background));
 }
 
 export struct ToolWindowRegistry {
@@ -91,7 +67,7 @@ export struct ToolWindowRegistry {
 
         WindowHandle handle = application.OpenWindow(
             [settings_state, content_factory = std::move(content_factory)]() -> View {
-                return ToolWindowRoot(settings_state, content_factory);
+                return PanitermWindowTheme(settings_state, ToolWindowRoot(content_factory));
             },
             std::move(options));
 

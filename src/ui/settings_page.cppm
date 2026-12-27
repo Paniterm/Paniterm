@@ -10,6 +10,7 @@ import paniterm.settings;
 import paniterm.ssh;
 import paniterm.transport;
 import paniterm.ui.icons;
+import paniterm.ui.fluent_motion;
 import paniterm.ui.kit;
 import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
@@ -40,7 +41,8 @@ std::uint16_t ParsePort(std::string_view text, std::uint16_t fallback) {
     return value == 0 ? fallback : static_cast<std::uint16_t>(value);
 }
 
-void UpdateAndSave(
+// 立即应用设置，并向调用方报告持久化结果
+bool UpdateAndSave(
     State<ps::AppSettings> settings_state,
     std::function<void(ps::AppSettings&)> mutator) {
     ps::AppSettings next = settings_state.Get();
@@ -51,7 +53,11 @@ void UpdateAndSave(
     plog::ConfigureLogging(
         next.log_level,
         static_cast<std::uintmax_t>(next.log_max_file_mb) * 1024ULL * 1024ULL);
-    (void)ps::SaveAppSettings(next);
+    if (!ps::SaveAppSettings(next)) {
+        plog::LogError("settings", "Failed to save application settings");
+        return false;
+    }
+    return true;
 }
 
 struct UiFontPickerState {
@@ -110,7 +116,7 @@ View ShortcutItemRow(StringResource action_label, std::string keys) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     return Row {
         Text(action_label)
             .Style({fonts.Ui(13.0F), colors.on_surface})
@@ -168,16 +174,17 @@ View PathCopyRow(
 
 [[huxerui::composable]]
 export View SettingsDialogContent(
-    DialogContext ctx,
+    std::optional<DialogContext> ctx,
     State<ps::AppSettings> settings_state,
     std::function<void()> on_open_keys,
     std::function<void()> on_close_notify = {}) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
+    const PageMotion page_motion{UseSceneTransition(), UseState(PageRegion{}).Get()};
     const bool use_top_nav = viewport != ViewportClass::Expanded;
     const ApplicationHandle application = UseApplication();
     const DialogHandle dialogs = UseDialog();
@@ -253,7 +260,7 @@ export View SettingsDialogContent(
             true);
     };
     auto dismiss_dialog = [ctx, on_close_notify] {
-        (void)ctx.Dismiss();
+        if (ctx) (void)ctx->Dismiss();
         if (on_close_notify) on_close_notify();
     };
 
@@ -273,6 +280,22 @@ export View SettingsDialogContent(
 
         std::vector<View> appearance_rows;
         appearance_rows.push_back(SettingRow(
+            app::strings::settings_ui_style,
+            SegmentedBar(
+                {app::strings::ui_style_huxer, app::strings::ui_style_fluent},
+                cur.ui_style == ps::UiStyle::Fluent ? 1U : 0U,
+                [settings_state, toast](std::size_t idx) {
+                    const auto style = idx == 1U ? ps::UiStyle::Fluent : ps::UiStyle::Huxer;
+                    const bool saved = UpdateAndSave(settings_state, [style](ps::AppSettings& s) {
+                        s.ui_style = style;
+                    });
+                    if (!saved) {
+                        toast.Show(app::strings::toast_settings_save_failed);
+                    }
+                })
+                .With(is_compact ? Frame{} : Frame{.width = 270.0F}),
+            app::images::icon_grid, app::strings::settings_style_note));
+        appearance_rows.push_back(SettingRow(
             app::strings::settings_color_mode,
             SegmentedBar(
                 std::vector<SegmentedButtonItem>{
@@ -288,7 +311,8 @@ export View SettingsDialogContent(
                         else s.theme = ps::ThemePreference::System;
                     });
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 270.0F}),
+            app::images::icon_sun, app::strings::settings_mode_note));
         appearance_rows.push_back(SettingRow(
             app::strings::settings_terminal_font_size,
             SpinBox(static_cast<double>(cur.terminal_font_size))
@@ -304,10 +328,9 @@ export View SettingsDialogContent(
                 })
                 .With(
                     Frame{.width = 160.0F},
-                    Semantics{.label = UseString(app::strings::settings_terminal_font_size)})));
-        appearance_rows.push_back(SettingRow(
-            app::strings::settings_cursor_style,
-            SegmentedBar(
+                    Semantics{.label = UseString(app::strings::settings_terminal_font_size)}),
+            app::images::icon_terminal, app::strings::settings_size_note));
+        View cursor_shape = SegmentedBar(
                 {
                     app::strings::cursor_style_bar,
                     app::strings::cursor_style_block,
@@ -321,13 +344,23 @@ export View SettingsDialogContent(
                         else s.terminal_cursor_style = ps::TerminalCursorStyle::Bar;
                     });
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 246.0F})));
-        appearance_rows.push_back(SettingSwitchRow(
-            app::strings::settings_cursor_blink,
-            cur.terminal_cursor_blink,
-            [settings_state](bool on) {
-                UpdateAndSave(settings_state, [on](ps::AppSettings& s) { s.terminal_cursor_blink = on; });
-            }));
+                .With(is_compact ? Frame{} : Frame{.width = 246.0F});
+        auto change_blink = [settings_state](bool on) {
+            UpdateAndSave(settings_state, [on](ps::AppSettings& s) { s.terminal_cursor_blink = on; });
+        };
+        if (pal.fluent) {
+            appearance_rows.push_back(SettingRow(
+                app::strings::settings_cursor_both,
+                Row {
+                    std::move(cursor_shape),
+                    Switch(cur.terminal_cursor_blink).OnChanged(change_blink).With(Tooltip(app::strings::settings_cursor_blink)),
+                }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
+                app::images::icon_terminal, app::strings::settings_cursor_note));
+        } else {
+            appearance_rows.push_back(SettingRow(app::strings::settings_cursor_style, std::move(cursor_shape),
+                app::images::icon_terminal, app::strings::settings_cursor_note));
+            appearance_rows.push_back(SettingSwitchRow(app::strings::settings_cursor_blink, cur.terminal_cursor_blink, change_blink));
+        }
         const UiFontPickerState& ui_picker = ui_font_state;
         const std::string custom_font_label = UseString(app::strings::settings_font_custom);
         const std::string ui_auto_label = !ui_picker.auto_family.empty()
@@ -392,7 +425,8 @@ export View SettingsDialogContent(
                     }
                 },
                 app::strings::settings_ui_font_family)
-                .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 270.0F}),
+            app::images::icon_settings, app::strings::settings_ui_note));
         if (show_custom_ui_row) {
             auto apply_custom_ui_font = [settings_state, ui_font_state] {
                 const std::string value = ui_font_state.Get().custom_input.text;
@@ -479,7 +513,8 @@ export View SettingsDialogContent(
                     }
                 },
                 app::strings::settings_terminal_font_family)
-                .With(is_compact ? Frame{} : Frame{.width = 270.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 270.0F}),
+            app::images::icon_terminal, app::strings::settings_mono_note));
         if (show_custom_font_row) {
             auto apply_custom_font = [settings_state, font_input, custom_font_open] {
                 const std::string value = font_input.Get().text;
@@ -502,16 +537,16 @@ export View SettingsDialogContent(
                     CrossAlign(CrossAxisAlignment::Center)));
         }
         View cursor_preview;
-        const float preview_h = static_cast<float>(cur.terminal_font_size);
+        const float preview_h = pal.fluent ? 16.0F : static_cast<float>(cur.terminal_font_size);
         if (cur.terminal_cursor_style == ps::TerminalCursorStyle::Block) {
             cursor_preview = Row {}.With(
-                Frame{.width = 7.0F, .height = preview_h},
-                Background(SettingsAlpha(colors.primary, 0.65F)));
+                Frame{.width = pal.fluent ? 8.0F : 7.0F, .height = preview_h},
+                Background(SettingsAlpha(colors.primary, pal.fluent ? 0.70F : 0.65F)));
         } else if (cur.terminal_cursor_style == ps::TerminalCursorStyle::Underline) {
             cursor_preview = Column {
                 Spacer().With(Grow(1.0F)),
-                Row {}.With(Frame{.width = 7.0F, .height = 2.0F}, Background(colors.primary)),
-            }.With(Frame{.width = 7.0F, .height = preview_h});
+                Row {}.With(Frame{.width = pal.fluent ? 8.0F : 7.0F, .height = 2.0F}, Background(colors.primary)),
+            }.With(Frame{.width = pal.fluent ? 8.0F : 7.0F, .height = preview_h});
         } else {
             cursor_preview = Row {}.With(
                 Frame{.width = 2.0F, .height = preview_h},
@@ -558,7 +593,8 @@ export View SettingsDialogContent(
                         else s.language.clear();
                     });
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 246.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 246.0F}),
+            app::images::icon_theme_system, app::strings::settings_lang_note));
         behavior_rows.push_back(SettingSwitchRow(
             tray_available ? app::strings::settings_close_to_tray : app::strings::settings_tray_unavailable,
             cur.close_to_tray && tray_available,
@@ -589,7 +625,8 @@ export View SettingsDialogContent(
                         UpdateAndSave(settings_state, [u = v.text](ps::AppSettings& s) { s.default_username = u; });
                     }
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 200.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 200.0F}),
+            app::images::icon_hosts, app::strings::settings_user_note));
         conn_rows.push_back(SettingRow(
             app::strings::settings_default_port,
             TextField(port_input.Get())
@@ -600,7 +637,8 @@ export View SettingsDialogContent(
                         UpdateAndSave(settings_state, [parsed](ps::AppSettings& s) { s.default_port = parsed; });
                     }
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 120.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 120.0F}),
+            app::images::icon_network, app::strings::settings_port_note));
         conn_rows.push_back(SettingRow(
             app::strings::settings_connect_timeout,
             Row {
@@ -616,7 +654,8 @@ export View SettingsDialogContent(
                         UpdateAndSave(settings_state, [ms](ps::AppSettings& s) { s.connect_timeout_ms = ms; });
                     })
                     .With(is_compact ? Frame{} : Frame{.width = 232.0F}),
-            }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center))));
+            }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
+            app::images::icon_clock, app::strings::settings_timeout_note));
         conn_rows.push_back(SettingRow(
             app::strings::settings_default_sftp_dir,
             TextField(sftp_input.Get())
@@ -626,7 +665,8 @@ export View SettingsDialogContent(
                         UpdateAndSave(settings_state, [d = v.text](ps::AppSettings& s) { s.default_sftp_dir = d; });
                     }
                 })
-                .With(is_compact ? Frame{} : Frame{.width = 220.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 220.0F}),
+            app::images::icon_folder, app::strings::settings_dir_note));
 
         right_content = Column {
             SettingSectionGroup(app::strings::settings_connection_title, std::move(conn_rows)),
@@ -671,7 +711,8 @@ export View SettingsDialogContent(
                     dismiss_dialog();
                     if (on_open_keys) on_open_keys();
                 },
-                ActionTone::Secondary)));
+                ActionTone::Secondary),
+            app::images::icon_key, app::strings::settings_keys_note));
 
         std::vector<View> log_rows;
         log_rows.push_back(SettingRow(
@@ -685,7 +726,8 @@ export View SettingsDialogContent(
                     UpdateAndSave(settings_state, [lv](ps::AppSettings& s) { s.log_level = lv; });
                 },
                 app::strings::settings_log_level)
-                .With(is_compact ? Frame{} : Frame{.width = 160.0F})));
+                .With(is_compact ? Frame{} : Frame{.width = 160.0F}),
+            app::images::icon_list, app::strings::settings_log_note));
         log_rows.push_back(SettingRow(
             app::strings::settings_log_max_size,
             Row {
@@ -701,7 +743,8 @@ export View SettingsDialogContent(
                         UpdateAndSave(settings_state, [mb](ps::AppSettings& s) { s.log_max_file_mb = mb; });
                     })
                     .With(is_compact ? Frame{} : Frame{.width = 248.0F}),
-            }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center))));
+            }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
+            app::images::icon_file, app::strings::settings_max_note));
 
         std::vector<View> path_rows;
         path_rows.push_back(PathCopyRow(app::strings::settings_path_logs, plog::DefaultLogsDirectory(), application, toast));
@@ -719,6 +762,9 @@ export View SettingsDialogContent(
         const std::string mod = mcpplibs::os::is_macos ? "Cmd" : "Ctrl";
         const std::string jump_mod = mcpplibs::os::is_macos ? "Cmd" : "Alt";
         std::vector<View> shortcut_rows;
+        if (pal.fluent) {
+            shortcut_rows.push_back(ShortcutItemRow(app::strings::settings_find_shortcut, mod + "+F"));
+        }
         shortcut_rows.push_back(ShortcutItemRow(app::strings::settings_shortcuts_new_shell, mod + "+Shift+T"));
         shortcut_rows.push_back(ShortcutItemRow(app::strings::settings_shortcuts_new_session, mod + "+Shift+N"));
         shortcut_rows.push_back(ShortcutItemRow(app::strings::settings_shortcuts_close_tab, mod + "+Shift+W"));
@@ -754,10 +800,29 @@ export View SettingsDialogContent(
         }.With(Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
 
-    auto switch_category = [category](std::size_t idx) {
+    auto switch_category = [category, page_motion, inline_page = !ctx](std::size_t idx) {
         if (category.Get() == idx) return;
-        category = idx;
+        if (inline_page) {
+            page_motion.Run([category, idx] { category = idx; });
+        } else {
+            category = idx;
+        }
     };
+
+    if (!ctx) {
+        View actions = Row {
+            SegmentedBar({
+                app::strings::settings_cat_general,
+                app::strings::settings_cat_connection,
+                app::strings::settings_cat_security,
+                app::strings::settings_cat_shortcuts,
+            }, active_cat, switch_category).Key("settings_categories"),
+            ActionButton(app::strings::settings_reset, request_defaults_reset, ActionTone::DangerText),
+        }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center));
+        return PreferencesPage(app::strings::settings_title, std::move(actions), Column {
+            std::move(right_content).With(Background(colors.background)),
+        }.With(page_motion.region, CrossAlign(CrossAxisAlignment::Stretch)));
+    }
 
     View body_view;
     if (use_top_nav) {

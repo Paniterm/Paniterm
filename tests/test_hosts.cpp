@@ -301,13 +301,14 @@ UTest hosts_groups_filters_and_jump_chains{"Hosts group listing, search filterin
     expect(!cycle.error.empty());
 }};
 
-UTest settings_round_trip{"AppSettings theme and language round-trip safely", [] {
+UTest settings_round_trip{"AppSettings UI style, theme and language round-trip safely", [] {
     const auto dir = std::filesystem::temp_directory_path() / "paniterm_test_settings";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     const auto file = dir / "settings.json";
 
     expect(ps::LoadAppSettings(file) == ps::AppSettings{});
+    expect(ps::AppSettings{}.ui_style == ps::UiStyle::Huxer);
     expect(ps::AppSettings{}.terminal_cursor_style == ps::TerminalCursorStyle::Bar);
     expect(ps::AppSettings{}.terminal_cursor_blink);
     expect(eq(std::string(ps::TerminalCursorEscapeSequence(ps::TerminalCursorStyle::Bar)), std::string("\x1b[6 q")));
@@ -316,6 +317,7 @@ UTest settings_round_trip{"AppSettings theme and language round-trip safely", []
     expect(ps::ParseTerminalCursorStyle("unknown") == ps::TerminalCursorStyle::Bar);
 
     const ps::AppSettings custom{
+        .ui_style = ps::UiStyle::Fluent,
         .theme = ps::ThemePreference::Dark,
         .language = "zh",
         .ui_font_family = "Microsoft YaHei UI",
@@ -333,6 +335,16 @@ UTest settings_round_trip{"AppSettings theme and language round-trip safely", []
     };
     expect(ps::SaveAppSettings(custom, file));
     expect(ps::LoadAppSettings(file) == custom);
+
+    // 旧配置与未知风格都沿用 Huxer，保留用户原有的明暗偏好
+    std::ofstream(file) << R"({"theme":"dark"})";
+    const auto legacy = ps::LoadAppSettings(file);
+    expect(legacy.ui_style == ps::UiStyle::Huxer);
+    expect(legacy.theme == ps::ThemePreference::Dark);
+    std::ofstream(file) << R"({"ui_style":"unknown","theme":"light"})";
+    const auto unknown = ps::LoadAppSettings(file);
+    expect(unknown.ui_style == ps::UiStyle::Huxer);
+    expect(unknown.theme == ps::ThemePreference::Light);
 
     const ps::AppSettings clamped = ps::NormalizeAppSettings(ps::AppSettings{
         .language = "fr",
