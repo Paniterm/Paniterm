@@ -11,6 +11,9 @@ import paniterm.system_ssh;
 import paniterm.workspace;
 import paniterm.ui.connect_types;
 import paniterm.ui.home_views;
+import paniterm.ui.home_layout;
+import paniterm.ui.fluent_motion;
+import paniterm.ui.fluent_navigation;
 import paniterm.ui.icons;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
@@ -64,6 +67,18 @@ std::string SystemHostUserLocal(const ps::SystemSshHost& e, std::string_view def
 
 } // namespace
 
+// 导航角标和状态栏共享与分组列表相同的远程主机判定
+export std::array<std::size_t, 3> HomePageCounts(
+    const std::vector<ps::SavedHost>& saved, const ps::WorkspaceTabs& tabs, const ps::SystemSshDiscovery& system) {
+    std::array<std::size_t, 3> result{0, 0, system.hosts.size()};
+    for (const auto& h : saved) {
+        if (h.protocol != ps::SessionProtocol::Ssh && h.protocol != ps::SessionProtocol::Sftp) continue;
+        ++result[0];
+        if (h.last_connected_ms > 0 || FindOpenTabForHost(tabs, h)) ++result[1];
+    }
+    return result;
+}
+
 export struct HomeManagerCallbacks {
     std::function<void(ps::SavedHost, bool force_new)> on_launch_saved;
     std::function<void(ps::SavedHost)> on_edit_saved;
@@ -74,6 +89,7 @@ export struct HomeManagerCallbacks {
     std::function<void(ps::SystemSshHost)> on_edit_system_ssh;
     std::function<void(ViewHandle)> on_open_local_menu;
     std::function<void()> on_open_keys;
+    std::function<void()> on_add_host;
     std::function<void()> on_refresh_system_ssh;
     std::function<void()> on_refresh_latency;
 };
@@ -88,19 +104,22 @@ export View HomeManager(
     const LatencyMap& latency,
     const ps::AppSettings& settings,
     State<bool> left_panel_open,
+    State<HomeNavigation> navigation,
     HomeManagerCallbacks callbacks) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
+    const WindowHandle window = UseWindow();
     const ApplicationHandle application = UseApplication();
     const DialogHandle dialogs = UseDialog();
     const ToastHandle toast = UseToast();
     const MenuHandle menu = UseMenu();
     const TaskScope tasks = UseTaskScope();
     const ViewHandle local_btn_anchor = UseViewHandle();
+    const PageMotion view_motion{UseSceneTransition(), UseState(PageRegion{}).Get()};
 
     const State<HomeWorkspaceState> ui_state = UseState(HomeWorkspaceState{});
     const State<std::vector<Frame>> home_split_frames = UseState(std::vector<Frame>{
@@ -109,7 +128,15 @@ export View HomeManager(
     });
     const State<std::vector<Grow>> home_split_grows = UseState(std::vector<Grow>{Grow(0.0F), Grow(1.0F)});
 
-    const HomeWorkspaceState& ui = ui_state;
+    HomeWorkspaceState ui = ui_state.Get();
+    if (pal.fluent) {
+        const HomeNavigation& nav = navigation;
+        ui.scope = nav.page == HomePage::SystemSsh ? HomeScope::SystemSsh
+            : nav.page == HomePage::Recent ? HomeScope::Recent : HomeScope::Hosts;
+        ui.search = nav.search;
+        ui.view_mode = nav.cards ? HomeViewMode::Cards : HomeViewMode::List;
+        ui.collapsed_groups = nav.collapsed_groups;
+    }
     const std::string query = ui.search.text;
 
     auto request_delete_host = [dialogs, toast, callbacks](const ps::SavedHost& h) {
@@ -158,11 +185,12 @@ export View HomeManager(
         }));
         return entries;
     };
-    auto open_host_context_menu = [menu, build_host_menu_entries](const ps::SavedHost& h, Point pos) {
-        menu.ShowAt(pos, build_host_menu_entries(h));
+    const MenuOptions host_options = pal.fluent ? MenuOptions{.width = 188.0F} : MenuOptions{};
+    auto open_host_context_menu = [menu, build_host_menu_entries, host_options](const ps::SavedHost& h, Point pos) {
+        menu.ShowAt(pos, build_host_menu_entries(h), host_options);
     };
-    auto open_host_anchor_menu = [menu, build_host_menu_entries](const ps::SavedHost& h, ViewHandle anchor) {
-        menu.Show(anchor, build_host_menu_entries(h));
+    auto open_host_anchor_menu = [menu, build_host_menu_entries, host_options](const ps::SavedHost& h, ViewHandle anchor) {
+        menu.Show(anchor, build_host_menu_entries(h), host_options);
     };
 
     // 仅展示远程主机（SSH 与 SFTP 统一归口，串口与容器收进本地终端菜单）
@@ -265,7 +293,7 @@ export View HomeManager(
                                     [open_host_context_menu, h](Point pos) { open_host_context_menu(h, pos); })
                                     .Key("card:" + h.id));
                         }
-                        section_body = is_compact
+                        section_body = pal.fluent ? View(HostCardGrid(std::move(cards))) : is_compact
                             ? View(Column(std::move(cards)).With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch)))
                             : View(Flow(std::move(cards)).With(Spacing(10.0F)));
                     } else {
@@ -290,7 +318,7 @@ export View HomeManager(
                                     .Key("row:" + h.id));
                         }
                         section_body = Column(std::move(table_rows)).With(
-                            CornerRadius(10.0F),
+                            CornerRadius(pal.fluent ? 6.0F : 10.0F),
                             Background(colors.surface_container),
                             Border{pal.border_subtle, 1.0F},
                             CrossAlign(CrossAxisAlignment::Stretch),
@@ -304,7 +332,13 @@ export View HomeManager(
                             label,
                             items.size(),
                             collapsed,
-                            [ui_state, gkey] {
+                            [ui_state, navigation, fluent = pal.fluent, gkey] {
+                                if (fluent) {
+                                    navigation.Update([gkey](HomeNavigation& n) {
+                                        if (!n.collapsed_groups.erase(gkey)) n.collapsed_groups.insert(gkey);
+                                    });
+                                    return;
+                                }
                                 ui_state.Update([gkey](HomeWorkspaceState& s) {
                                     if (s.collapsed_groups.contains(gkey)) s.collapsed_groups.erase(gkey);
                                     else s.collapsed_groups.insert(gkey);
@@ -405,11 +439,12 @@ export View HomeManager(
                 }
                 return entries;
             };
-            auto open_sys_menu = [menu, build_sys_menu_entries](const ps::SystemSshHost& e, Point pos) {
-                menu.ShowAt(pos, build_sys_menu_entries(e));
+            const MenuOptions sys_options = pal.fluent ? MenuOptions{.width = 214.0F} : MenuOptions{};
+        auto open_sys_menu = [menu, build_sys_menu_entries, sys_options](const ps::SystemSshHost& e, Point pos) {
+                menu.ShowAt(pos, build_sys_menu_entries(e), sys_options);
             };
-            auto open_sys_anchor_menu = [menu, build_sys_menu_entries](const ps::SystemSshHost& e, ViewHandle anchor) {
-                menu.Show(anchor, build_sys_menu_entries(e));
+            auto open_sys_anchor_menu = [menu, build_sys_menu_entries, sys_options](const ps::SystemSshHost& e, ViewHandle anchor) {
+                menu.Show(anchor, build_sys_menu_entries(e), sys_options);
             };
 
             if (ui.view_mode == HomeViewMode::Cards || is_compact) {
@@ -426,20 +461,22 @@ export View HomeManager(
                             [callbacks, e] {
                                 if (callbacks.on_launch_system_ssh) callbacks.on_launch_system_ssh(e);
                             },
-                            [callbacks, e] {
-                                if (callbacks.on_edit_system_ssh) callbacks.on_edit_system_ssh(e);
+                            [callbacks, e, fluent = pal.fluent] {
+                                if (fluent && callbacks.on_save_system_ssh) callbacks.on_save_system_ssh(e);
+                                else if (callbacks.on_edit_system_ssh) callbacks.on_edit_system_ssh(e);
                             },
                             [open_sys_anchor_menu, e](ViewHandle a) { open_sys_anchor_menu(e, a); },
-                            [open_sys_menu, e](Point pos) { open_sys_menu(e, pos); })
+                            [open_sys_menu, e](Point pos) { open_sys_menu(e, pos); },
+                            pal.fluent ? std::optional<bool>{e.trusted} : std::nullopt)
                             .Key("syscard:" + e.id));
                 }
                 content_sections.push_back(
-                    is_compact
+                    pal.fluent ? View(HostCardGrid(std::move(cards))) : is_compact
                         ? View(Column(std::move(cards)).With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch)))
                         : View(Flow(std::move(cards)).With(Spacing(10.0F))));
             } else {
                 std::vector<View> rows;
-                rows.push_back(HomeHostListHeader());
+                rows.push_back(HomeHostListHeader(pal.fluent));
                 for (const auto& e : filtered_sys) {
                     rows.push_back(Divider());
                     const ps::SavedHost proxy = make_sys_saved_view(e);
@@ -452,16 +489,18 @@ export View HomeManager(
                             [callbacks, e] {
                                 if (callbacks.on_launch_system_ssh) callbacks.on_launch_system_ssh(e);
                             },
-                            [callbacks, e] {
-                                if (callbacks.on_edit_system_ssh) callbacks.on_edit_system_ssh(e);
+                            [callbacks, e, fluent = pal.fluent] {
+                                if (fluent && callbacks.on_save_system_ssh) callbacks.on_save_system_ssh(e);
+                                else if (callbacks.on_edit_system_ssh) callbacks.on_edit_system_ssh(e);
                             },
                             [open_sys_anchor_menu, e](ViewHandle a) { open_sys_anchor_menu(e, a); },
-                            [open_sys_menu, e](Point pos) { open_sys_menu(e, pos); })
+                            [open_sys_menu, e](Point pos) { open_sys_menu(e, pos); },
+                            pal.fluent ? std::optional<bool>{e.trusted} : std::nullopt)
                             .Key("sysrow:" + e.id));
                 }
                 content_sections.push_back(
                     Column(std::move(rows)).With(
-                        CornerRadius(10.0F),
+                        CornerRadius(pal.fluent ? 6.0F : 10.0F),
                         Background(colors.surface_container),
                         Border{pal.border_subtle, 1.0F},
                         CrossAlign(CrossAxisAlignment::Stretch),
@@ -498,6 +537,82 @@ export View HomeManager(
         scope_idx = 1U;
     } else if (ui.scope == HomeScope::SystemSsh && !is_compact) {
         scope_idx = 2U;
+    }
+
+    if (pal.fluent) {
+        const bool drawer = viewport != ViewportClass::Expanded;
+        const bool system = ui.scope == HomeScope::SystemSsh;
+        const auto title = system ? app::strings::fluent_system_title
+            : ui.scope == HomeScope::Hosts ? app::strings::home_scope_hosts : app::strings::home_scope_recent;
+        auto open_local = [callbacks, local_btn_anchor] {
+            if (callbacks.on_open_local_menu) callbacks.on_open_local_menu(local_btn_anchor);
+        };
+        auto refresh = [callbacks, system] {
+            if (system && callbacks.on_refresh_system_ssh) callbacks.on_refresh_system_ssh();
+            if (callbacks.on_refresh_latency) callbacks.on_refresh_latency();
+        };
+        auto toggle_groups = [navigation, group_order, all_collapsed] {
+            navigation.Update([group_order, all_collapsed](HomeNavigation& n) {
+                for (const auto& group : group_order) {
+                    if (all_collapsed) n.collapsed_groups.erase(group);
+                    else n.collapsed_groups.insert(group);
+                }
+            });
+        };
+        const auto group_label = all_collapsed ? app::strings::home_expand_all : app::strings::home_collapse_all;
+        const auto group_icon = all_collapsed ? app::images::icon_expand_all : app::images::icon_collapse_all;
+        const auto width = window.ClientSize().width - (navigation.Get().collapsed ? 48.0F : navigation.Get().width)
+            - (left_panel_open.Get() && !drawer ? 292.0F : 0.0F);
+        const bool tight = drawer || width < 660.0F;
+        View header = Row {
+            Text(title).Style({fonts.Ui(15.0F).WithWeight(FontWeight::Medium), colors.on_surface}).LineLimit(1),
+            group_order.empty() ? View{} : tight
+                ? IconActionButton(group_icon, group_label, toggle_groups)
+                : CompactToolButton(group_label, toggle_groups, group_icon),
+            Spacer().With(Grow(1.0F)),
+            (tight ? IconActionButton(app::images::icon_terminal, app::strings::action_local_shell, open_local)
+                   : CompactToolButton(UseString(app::strings::action_local_shell) + "  ⌄", open_local, app::images::icon_terminal))
+                .With(local_btn_anchor),
+            width >= 780.0F
+                ? CompactToolButton(app::strings::home_probe_latency, refresh, app::images::icon_refresh)
+                : IconActionButton(app::images::icon_refresh, app::strings::home_probe_latency, refresh),
+            is_compact ? View{} : SegmentedBar(
+                std::vector<SegmentedButtonItem>{
+                    SegmentedButtonItem(app::images::icon_list, app::strings::home_list),
+                    SegmentedButtonItem(app::images::icon_grid, app::strings::home_cards),
+                }, ui.view_mode == HomeViewMode::Cards ? 1U : 0U,
+                [navigation, view_motion](std::size_t index) {
+                    const bool cards = index == 1;
+                    if (navigation.Get().cards == cards) return;
+                    view_motion.Run([navigation, cards] {
+                        navigation.Update([cards](HomeNavigation& n) { n.cards = cards; });
+                    });
+                }),
+            tight ? IconActionButton(app::images::icon_add, app::strings::home_add_host_title, callbacks.on_add_host)
+                  : ActionButton("+ " + UseString(app::strings::home_add_host_title), callbacks.on_add_host, ActionTone::Primary),
+            IconActionButton(app::images::icon_sidebar_toggle, app::strings::home_toggle_form,
+                [left_panel_open] { left_panel_open = !left_panel_open.Get(); }, IconButtonSize::Toolbar, left_panel_open.Get()),
+        }.With(Frame{.height = 44.0F}, Padding(EdgeInsets::Symmetric(12.0F, 0.0F)),
+            Spacing(6.0F), CrossAlign(CrossAxisAlignment::Center), Background(pal.chrome_bg));
+        View sections = Column(std::move(content_sections))
+            .With(Padding(EdgeInsets::All(14.0F)), Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        if (ui.view_mode == HomeViewMode::List && !is_compact) {
+            sections = ScrollPane(std::move(sections).With(Frame{.min_width = 708.0F}), Axis::Horizontal).FillViewport();
+        }
+        View hosts = Column {
+            std::move(header), Divider(), ScrollPane(std::move(sections)).With(Grow(1.0F), view_motion.region),
+        }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(colors.background), ClipChildren());
+        if (drawer) {
+            return DrawerLayout(std::move(hosts),
+                EndDrawer(std::move(left_form_panel)).Open(left_panel_open.Get())
+                    .OnOpenChanged([left_panel_open](bool next) { left_panel_open = next; }))
+                .With(Grow(1.0F));
+        }
+        return Row {
+            std::move(hosts),
+            left_panel_open.Get() ? View(Divider(Axis::Vertical)) : View{},
+            left_panel_open.Get() ? View(left_form_panel).With(Frame{.width = 292.0F}, Grow(0.0F)) : View{},
+        }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
     }
 
     View toolbar = Row {

@@ -1,17 +1,30 @@
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os;
 import huxerui;
+import huxerui.testing;
 import huxerui.terminal;
 import paniterm.settings;
+import paniterm.ssh;
+import paniterm.workspace;
+import paniterm.ui.sftp;
+import paniterm.ui.sftp_ops;
 import paniterm.ui.palette;
+import paniterm.ui.fluent_motion;
+import paniterm.ui.fluent_navigation;
+import paniterm.ui.fluent_theme;
+import paniterm.ui.home_layout;
+import paniterm.ui.kit;
 import paniterm.ui.segmented_bar;
 import paniterm.ui.tabs;
 import paniterm.ui.theme;
 
 using namespace mcpplibs::mtest;
+namespace ssh = paniterm::ssh;
 namespace ui = paniterm::ui;
 namespace ps = paniterm::session;
 namespace hui = huxerui;
+namespace ht = huxerui::testing;
 
 namespace {
 
@@ -35,6 +48,30 @@ std::optional<hui::Rect> FindGlider(const hui::RenderNode& node, const hui::Visu
     }
     return std::nullopt;
 }
+
+// 无头窗口与实际应用共用 hrc 生成的资源，测试不读取用户配置
+class TestResources final : public hui::PlatformResources {
+public:
+    // 使用默认语言与缩放比例
+    hui::ResourceConfiguration Configuration() const override {
+        return {};
+    }
+
+    // 从测试程序同目录加载构建好的图标和字符串
+    std::optional<hui::InputStream> OpenRead(std::string_view path) override {
+        auto stream = folder_.Resolve(path).OpenRead();
+        if (stream.Succeeded()) {
+            return std::move(stream).Value();
+        }
+        if (stream.Error().code == hui::IoErrorCode::NotFound) {
+            return std::nullopt;
+        }
+        throw std::runtime_error(stream.Error().message);
+    }
+
+private:
+    const hui::File folder_{(mcpplibs::os::env::image().value().parent_path() / "paniterm.resources").u8string()};
+};
 
 // 用可控时钟驱动真实的 SDK 控件，使测试不依赖系统刷新率和本机字体
 class ControlWindow final : public hui::UiWindow, public hui::Runtime {
@@ -66,6 +103,12 @@ public:
             .position = position,
             .changed_button = hui::PointerButton::Primary,
         });
+    }
+
+    // 返回当前提交的画面，调用方只在下一帧前读取节点
+    const hui::RenderNode& Advance() {
+        time_ += 1.0 / 60.0;
+        return *BuildFrame().render_frame.scene.root;
     }
 
     // 模拟 60 Hz 下的下一帧，读取胶囊在窗口中的实际位置
@@ -123,6 +166,9 @@ UTest live_style{"Changing UI style keeps the mounted content and terminal color
     hui::State<ps::AppSettings> settings;
     hui::State<int> draft;
     ps::UiStyle window_style = ps::UiStyle::Huxer;
+    ui::PanitermPalette palette;
+    hui::Color accent;
+    float switch_width = 0.0F;
     ps::UiStyle terminal_style = ps::UiStyle::Huxer;
     hui::ThemeBrightness brightness = hui::ThemeBrightness::Light;
     ControlWindow window;
@@ -136,10 +182,14 @@ UTest live_style{"Changing UI style keeps the mounted content and terminal color
             draft = hui::UseState(0);
             const auto style = hui::UseEnvironment<ui::PanitermStyle>();
             window_style = style.value;
+            palette = hui::UseEnvironment<ui::PanitermPalette>();
+            accent = hui::UseTheme().colors.primary;
+            switch_width = hui::UseEnvironment<hui::SwitchStyle>().width;
             return hui::Theme {
                 ui::TerminalThemeDefinition(style, hui::UseTheme()),
                 hui::Scope([&]() -> hui::View {
                     terminal_style = hui::UseEnvironment<ui::PanitermStyle>().value;
+                    expect(hui::UseEnvironment<ui::PanitermPalette>().fluent == (terminal_style == ps::UiStyle::Fluent));
                     brightness = hui::UseTheme().brightness;
                     expect(hui::UseTheme().interactions.focus_ring.width == 0.0F);
                     return hui::Spacer();
@@ -149,10 +199,15 @@ UTest live_style{"Changing UI style keeps the mounted content and terminal color
     }, {.viewport = {480.0F, 240.0F}});
     (void)window.BuildFrame();
     expect(brightness == hui::ThemeBrightness::Dark);
+    expect(!palette.fluent);
     draft = 42;
     settings.Update([](ps::AppSettings& value) { value.ui_style = ps::UiStyle::Fluent; });
     (void)window.BuildFrame();
     expect(window_style == ps::UiStyle::Fluent);
+    expect(palette.fluent);
+    expect(switch_width == 40.0F);
+    expect(accent == hui::Color::Rgb(76, 194, 255));
+    expect(palette.terminal_bg == hui::Color::Rgb(24, 25, 28));
     expect(terminal_style == ps::UiStyle::Fluent);
     expect(brightness == hui::ThemeBrightness::Dark);
     expect(draft.Get() == 42);
@@ -160,6 +215,8 @@ UTest live_style{"Changing UI style keeps the mounted content and terminal color
     settings.Update([](ps::AppSettings& value) { value.theme = ps::ThemePreference::Light; });
     (void)window.BuildFrame();
     expect(brightness == hui::ThemeBrightness::Light);
+    expect(accent == hui::Color::Rgb(0, 103, 192));
+    expect(palette.terminal_bg == hui::Color::White());
     expect(terminal_style == ps::UiStyle::Fluent);
     expect(draft.Get() == 42);
 }};
@@ -328,4 +385,314 @@ UTest terminal_theme{"Terminal canvas follows the window and keeps the library A
         const auto hidden = ui::BuildPanitermTerminalStyle(theme, fonts, 14, false);
         expect(hidden.cursor == hui::Color::Transparent());
     }
+}};
+
+UTest fluent_grid{"Host cards share the measured row without a trailing gap", [] {
+    for (const auto [width, columns] : std::array{
+            std::pair{240.0F, 1U}, std::pair{617.0F, 1U}, std::pair{618.0F, 2U},
+            std::pair{884.0F, 2U}, std::pair{1176.0F, 3U}, std::pair{1246.0F, 4U}}) {
+        const auto grid = ui::MeasureCardGrid(width);
+        expect(grid.columns == columns);
+        expect(std::abs(grid.width * columns + (columns - 1) * 10.0F - width) < 0.001F);
+    }
+}};
+
+UTest fluent_measurements{"Indicator stretch is bounded and latency uses the same thresholds in both modes", [] {
+    const hui::Rect home{8.0F, 0.0F, 28.0F, 2.5F};
+    const hui::Rect tab{530.0F, 0.0F, 64.0F, 2.5F};
+    const auto middle = ui::IndicatorMidpoint(home, tab, ui::IndicatorKind::Tabs);
+    expect(middle.width == 91.0F);
+    expect(middle.x > home.x && middle.x < tab.x);
+    const auto rail = ui::IndicatorMidpoint({0, 58, 3, 16}, {0, 218, 3, 16}, ui::IndicatorKind::Navigation);
+    expect(rail.height == 36.0F);
+    expect(rail.y == 96.0F);
+    for (const auto brightness : {hui::ThemeBrightness::Dark, hui::ThemeBrightness::Light}) {
+        const auto palette = ui::FluentPalette(brightness);
+        const auto theme = ui::FluentThemeSpec(ui::BuildPanitermThemeSpec(brightness, {}), palette);
+        const auto terminal = ui::BuildPanitermTerminalStyle(theme, {}, 14, true, {ps::UiStyle::Fluent});
+        expect(terminal.background == palette.terminal_bg);
+        expect(terminal.foreground == palette.terminal_fg);
+        expect(!terminal.ansi.has_value());
+        expect(!terminal.selection.has_value());
+        const auto error = theme.colors.error;
+        expect(ui::FluentLatencyColor(99, palette, error) == palette.success);
+        expect(ui::FluentLatencyColor(100, palette, error) == palette.warning);
+        expect(ui::FluentLatencyColor(249, palette, error) == palette.warning);
+        expect(ui::FluentLatencyColor(250, palette, error) == error);
+        expect(ui::FluentLatencyColor(-1, palette, error) == error);
+    }
+}};
+
+UTest fluent_grid_layout{"A partial host row keeps the same columns across live resizing", [] {
+    ControlWindow window;
+    int selected = -1;
+    window.Start([&]() -> hui::View {
+        std::vector<hui::View> cards;
+        for (int i = 0; i < 3; ++i) {
+            cards.push_back(hui::Row{}.With(hui::Frame{.height = 80.0F})
+                .OnClick([&selected, i] { selected = i; }));
+        }
+        return ui::HostCardGrid(std::move(cards));
+    }, {.viewport = {884.0F, 360.0F}});
+    window.Advance();
+    window.Click({875.0F, 25.0F});
+    expect(selected == 1);
+    window.Click({400.0F, 120.0F});
+    expect(selected == 2);
+    window.SetWindowMetrics({.viewport = {1176.0F, 360.0F}});
+    window.Advance();
+    window.Click({425.0F, 30.0F});
+    expect(selected == 1);
+    window.Click({1174.0F, 30.0F});
+    expect(selected == 2);
+}};
+
+UTest fluent_tab_strip{"Session tabs shrink equally and retain a draggable gap", [] {
+    ControlWindow window;
+    int selected = -1;
+    window.Start([&]() -> hui::View {
+        std::vector<hui::View> tabs;
+        for (int i = 0; i < 3; ++i) {
+            tabs.push_back(hui::Row{}.OnClick([&selected, i] { selected = i; }));
+        }
+        return hui::Column {
+            hui::WindowTitleBar {ui::TitleBarTabs(std::move(tabs), true)},
+        }.With(hui::CrossAlign(hui::CrossAxisAlignment::Stretch));
+    }, {.viewport = {428.0F, 150.0F}, .title_bar = hui::WindowTitleBarMetrics{.height = 44.0F}});
+    window.Advance();
+    window.Click({128.0F, 20.0F});
+    expect(selected == 0);
+    window.Click({149.0F, 20.0F});
+    expect(selected == 1);
+    window.Click({416.0F, 20.0F});
+    expect(selected == 2);
+    expect(window.IsWindowDragRegion({142.0F, 20.0F}));
+}};
+
+// 仅提供本地目录树，意外的写操作必须让测试失败
+class DirectoryTree final : public ssh::SftpClient {
+    template<class T>
+    using Result = hui::terminal::TerminalResult<T>;
+
+public:
+    // 记录界面请求的路径，在根目录下提供两个可以进入的文件夹
+    hui::Task<Result<std::vector<ssh::SftpEntry>>> ListDirAsync(std::string path) override {
+        requests.push_back(path);
+        std::vector<ssh::SftpEntry> entries;
+        if (path == "/") {
+            entries.push_back({"docs", "/docs", ssh::SftpEntryKind::Directory});
+            entries.push_back({"etc", "/etc", ssh::SftpEntryKind::Directory});
+        }
+        co_return Result<std::vector<ssh::SftpEntry>>::Success(std::move(entries));
+    }
+
+    // 测试不依赖真实用户目录
+    hui::Task<Result<std::string>> RealPathAsync(std::string) override {
+        co_return Result<std::string>::Success("/");
+    }
+
+    // 目录浏览不应调用以下传输和修改接口
+    hui::Task<Result<void>> MkdirAsync(std::string) override {
+        throw std::logic_error("Unexpected mkdir");
+    }
+    hui::Task<Result<void>> RenameAsync(std::string, std::string) override {
+        throw std::logic_error("Unexpected rename");
+    }
+    hui::Task<Result<void>> RemoveAsync(std::string, bool) override {
+        throw std::logic_error("Unexpected remove");
+    }
+    hui::Task<Result<std::uint64_t>> UploadFileAsync(
+        hui::FileReference, std::string, ssh::TransferProgressFn, std::shared_ptr<std::atomic<bool>>) override {
+        throw std::logic_error("Unexpected upload");
+    }
+    hui::Task<Result<std::uint64_t>> UploadLocalPathAsync(
+        std::string, std::string, ssh::TransferProgressFn, std::shared_ptr<std::atomic<bool>>) override {
+        throw std::logic_error("Unexpected upload");
+    }
+    hui::Task<Result<std::uint64_t>> DownloadFileAsync(
+        std::string, hui::File, std::uint64_t, ssh::TransferProgressFn, std::shared_ptr<std::atomic<bool>>) override {
+        throw std::logic_error("Unexpected download");
+    }
+
+    // 内存客户端没有外部连接
+    hui::Task<Result<void>> CloseAsync() override {
+        co_return Result<void>::Success();
+    }
+
+    std::vector<std::string> requests;
+};
+
+UTest sftp_folder{"SFTP selection survives a committed frame and a second click opens a folder", [] {
+    const auto store = std::make_shared<ui::SftpBrowserStore>();
+    const auto tree = std::make_shared<DirectoryTree>();
+    const auto registry = std::make_shared<ui::SftpStoreRegistry>();
+    registry->stores[1] = store;
+    hui::Application app([]() -> hui::View {
+        const auto settings = hui::UseState(ps::AppSettings{
+            .ui_style = ps::UiStyle::Fluent,
+            .theme = ps::ThemePreference::Dark,
+            .ui_font_family = "Test UI",
+            .terminal_font_family = "Test Mono",
+        });
+        return ui::PanitermWindowTheme(settings, ui::SftpPanel(1, hui::UseService<DirectoryTree>(), "/"));
+    }, {
+        .show_debug_overlay = false,
+        .application_hooks = {[registry, tree](hui::ApplicationContext& context) {
+            context.Provide(registry);
+            context.Provide(tree);
+        }},
+    });
+    ht::UiTest window(app, {.viewport = {1120.0F, 238.0F}, .resource_provider = std::make_shared<TestResources>()});
+    window.Pump();
+    window.Pump();
+    expect(store->current_path == "/");
+    expect(store->entries.size() == 2);
+
+    const ht::UiPointerOptions mouse{.device_kind = hui::PointerDeviceKind::Mouse};
+    auto click = [&](const std::string& key) {
+        window.Find(ht::UiSelector::Key(key)).Tap(mouse);
+        window.Pump(std::chrono::milliseconds(40));
+    };
+    click("/docs");
+    expect(store->selection.IsSelected("/docs"));
+    expect(tree->requests.size() == 1);
+
+    // 跨过双击时间窗的第二次点击只选中，第三次才打开
+    window.Pump(std::chrono::milliseconds(850));
+    click("/docs");
+    expect(store->current_path == "/");
+    click("/docs");
+    expect(store->current_path == "/docs");
+    click("sftp:parent");
+    click("sftp:parent");
+    expect(store->current_path == "/");
+    expect(tree->requests.size() == 3);
+
+    // 快速点击不同目录也不能误打开，箭头单击直接进入
+    click("/docs");
+    click("/etc");
+    expect(store->current_path == "/");
+    expect(store->selection.IsSelected("/etc"));
+    click("sftp:open:/etc");
+    expect(store->current_path == "/etc");
+    click("sftp:open:/");
+    expect(store->current_path == "/");
+    expect(tree->requests.size() == 5);
+
+    // 在名称处使用真实鼠标事件，组合键多选不应打开目录
+    auto select_name = [&](std::string key, hui::KeyModifiers modifiers) {
+        const auto bounds = window.Find(ht::UiSelector::Key(key)).One().bounds;
+        hui::PointerEvent event{
+            .type = hui::PointerEventType::Down,
+            .pointer_id = 1,
+            .position = {bounds.x + 50.0F, bounds.y + bounds.height * 0.5F},
+            .changed_button = hui::PointerButton::Primary,
+            .pressed_buttons = hui::PointerButton::Primary,
+            .modifiers = modifiers,
+        };
+        window.SendPointer(event);
+        window.Pump();
+        event.type = hui::PointerEventType::Up;
+        event.pressed_buttons = hui::PointerButton::None;
+        window.SendPointer(event);
+        window.Pump(std::chrono::milliseconds(40));
+    };
+    select_name("/docs", {});
+    select_name("/etc", {.control = !mcpplibs::os::is_macos, .meta = mcpplibs::os::is_macos});
+    expect(store->selection.selected.size() == 2);
+    select_name("/docs", {});
+    select_name("/etc", {.shift = true});
+    expect(store->selection.selected.size() == 2);
+    expect(tree->requests.size() == 5);
+    select_name("/etc", {});
+    expect(store->current_path == "/");
+    window.PressKey(hui::Key::Enter);
+    window.Pump();
+    expect(store->current_path == "/etc");
+}};
+
+UTest fluent_hover{"Fluent rail animates the icon once when entering anywhere in the row", [] {
+    hui::Application app([]() -> hui::View {
+        const auto settings = hui::UseState(ps::AppSettings{.ui_style = ps::UiStyle::Fluent,
+            .theme = ps::ThemePreference::Light, .ui_font_family = "Test UI", .terminal_font_family = "Test Mono"});
+        const auto nav = hui::UseState(ui::HomeNavigation{});
+        return ui::PanitermWindowTheme(settings, hui::Row {
+            ui::NavigationRail(nav, {3, 2, 1}, false, [](ui::HomePage) {}),
+        }.With(hui::CrossAlign(hui::CrossAxisAlignment::Stretch)));
+    }, {.show_debug_overlay = false});
+    ht::UiTest window(app, {.viewport = {960.0F, 500.0F}, .resource_provider = std::make_shared<TestResources>()});
+    window.Pump();
+    auto hover = [&](float x, float y) {
+        window.SendPointer({.type = hui::PointerEventType::Move, .position = {x, y},
+            .device_kind = hui::PointerDeviceKind::Mouse});
+        window.Pump();
+        window.Pump(std::chrono::milliseconds(32));
+    };
+    auto hosts = window.Find(ht::UiSelector::Key("nav-0"));
+    auto icon = hosts.Find(ht::UiSelector::Type<hui::Image>());
+    auto gear = window.Find(ht::UiSelector::Key("nav-4")).Find(ht::UiSelector::Type<hui::Image>());
+    const auto row = hosts.One().bounds;
+    const auto initial = icon.One().bounds;
+    hover(row.x + row.width * 0.5F, row.y + row.height * 0.5F);
+    expect(icon.One().bounds.width > initial.width);
+    window.Pump(std::chrono::milliseconds(48));
+    expect(std::abs(icon.One().bounds.width - initial.width * 1.14F) < 0.01F);
+    expect(hosts.One().bounds == row);
+    window.Pump(std::chrono::milliseconds(360));
+    hover(row.x + row.width * 0.5F + 4.0F, row.y + row.height * 0.5F);
+    expect(icon.One().bounds == initial);
+    const auto upright = gear.One().bounds;
+    hover(row.x + row.width * 0.5F, upright.y + upright.height * 0.5F);
+    expect(gear.One().bounds.width > upright.width);
+    window.Pump(std::chrono::milliseconds(450));
+    expect(gear.One().bounds == upright);
+}};
+
+// HUI 把冻结的旧画面绘制在真实页面上方，顶层只裁剪切换的区域
+float OutgoingOpacity(const hui::RenderNode& root, hui::Rect bounds) {
+    if (root.children.size() != 2) {
+        return 0.0F;
+    }
+    const auto& old = *root.children.back();
+    for (const auto& clip : old.child_clips) {
+        const auto* rect = std::get_if<hui::PushClipCommand>(&clip);
+        if (rect && rect->rect == bounds) {
+            expect(root.children.front()->opacity == 1.0F);
+            expect(old.children_transform.IsIdentity());
+            return old.opacity;
+        }
+    }
+    return 0.0F;
+}
+
+UTest fluent_scene{"Only the old page fades while its replacement keeps repainting", [] {
+    hui::State<int> revision;
+    ControlWindow window;
+    window.Start([&]() -> hui::View {
+        revision = hui::UseState(0);
+        const ui::PageMotion motion{hui::UseSceneTransition(), hui::UseState(ui::PageRegion{}).Get()};
+        return hui::Row {
+            hui::Row{}.With(hui::Frame{.width = 184.0F}),
+            hui::Column{}.With(hui::Grow(1.0F), motion.region,
+                hui::Background(revision.Get() == 1 ? hui::Color::White() : hui::Color::Black()))
+                .OnClick([motion, revision] {
+                    motion.Run([revision] { revision = 1; });
+                }),
+        }.With(hui::CrossAlign(hui::CrossAxisAlignment::Stretch));
+    }, {.viewport = {960.0F, 500.0F}});
+    window.Advance();
+    window.Click({400.0F, 120.0F});
+    window.Advance();
+    expect(revision.Get() == 1);
+    const hui::Rect body{184.0F, 0.0F, 776.0F, 500.0F};
+    const float start = OutgoingOpacity(window.Advance(), body);
+    expect(start > 0.0F);
+    revision = 2;
+    window.Advance();
+    const float middle = OutgoingOpacity(window.Advance(), body);
+    expect(middle > 0.0F && middle < start);
+    for (int i = 0; i < 12; ++i) {
+        window.Advance();
+    }
+    expect(OutgoingOpacity(window.Advance(), body) == 0.0F);
 }};

@@ -4,6 +4,7 @@ import std;
 import huxerui;
 import app.resources;
 import paniterm.ui.icons;
+import paniterm.ui.fluent_motion;
 import paniterm.ui.palette;
 import paniterm.ui.theme;
 
@@ -23,10 +24,13 @@ export enum class ActionTone {
     Primary,
     Danger,
     Ghost,
+    DangerText,
 };
 
 export enum class IconButtonSize {
     Compact,
+    TabClose,
+    PaneClose,
     Toolbar,
     Field,
 };
@@ -68,19 +72,34 @@ export View IconActionButton(
     View button = IconButton(icon, label)
         .OnClick(std::move(on_click))
         .With(Enabled(enabled), Tooltip(label));
-    if (size != IconButtonSize::Compact && !active && !danger) {
+    const auto& pal = UseEnvironment<PanitermPalette>();
+    if (pal.fluent && enabled) {
+        const auto effect = icon == app::images::icon_settings ? IconMotion::Gear
+            : icon == app::images::icon_refresh || icon == app::images::icon_reconnect ? IconMotion::Refresh
+            : icon == app::images::icon_up || icon == app::images::icon_upload ? IconMotion::Up
+            : icon == app::images::icon_download ? IconMotion::Down
+            : icon == app::images::icon_delete ? IconMotion::Swing : IconMotion::Pop;
+        button = std::move(button).With(HoverMotion{effect});
+    }
+    const bool small = size == IconButtonSize::Compact || size == IconButtonSize::TabClose || size == IconButtonSize::PaneClose;
+    if (!small && !active && !danger) {
         return button;
     }
 
     IconButtonStyle style = defaults;
-    if (size == IconButtonSize::Compact) {
-        style.minimum_interactive_size = 22.0F;
-        style.state_layer_size = 22.0F;
-        style.icon_size = 12.5F;
+    if (small) {
+        const bool tab = size == IconButtonSize::TabClose;
+        const bool pane = size == IconButtonSize::PaneClose;
+        style.minimum_interactive_size = !pal.fluent ? 22.0F : tab ? 20.0F : pane ? 16.0F : 24.0F;
+        style.state_layer_size = style.minimum_interactive_size;
+        style.icon_size = !pal.fluent ? 12.5F : tab || pane ? 10.0F : 14.0F;
     }
     if (active) {
         style.normal.background = colors.primary_container;
         style.normal.foreground = colors.on_primary_container;
+        if (pal.fluent) {
+            style.normal.border = Border{pal.accent_border};
+        }
     } else if (danger) {
         style.normal.foreground = colors.error;
     }
@@ -115,12 +134,12 @@ export View DropdownSelect(
         selected_index,
         [fallback, spacing = style.content_spacing](const DropdownOption& option) -> View {
             if (!option.icon) {
-                return Text(option.label).LineLimit(1).Key(option.key);
+                return Text(option.label).LineLimit(1).With(Semantics{.label = option.label}).Key(option.key);
             }
             return Row {
                 GlyphIcon(*option.icon, 15.0F, option.icon_color.value_or(fallback)),
                 Text(option.label).LineLimit(1).With(Grow(1.0F)),
-            }.With(Spacing(spacing), CrossAlign(CrossAxisAlignment::Center))
+            }.With(Spacing(spacing), CrossAlign(CrossAxisAlignment::Center), Semantics{.label = option.label})
              .Key(option.key);
         })
         .Label(accessible_label)
@@ -230,17 +249,20 @@ export View ActionButton(
         return btn;
     }
 
+    const auto& pal = UseEnvironment<PanitermPalette>();
     SurfaceStyle surface;
-    surface.shadow = Shadow{Color::Transparent()};
+    surface.shadow = pal.fluent
+        ? Shadow{pal.border_default, {0.0F, 1.0F}, 0.0F}
+        : Shadow{Color::Transparent()};
     if (tone == ActionTone::Danger) {
         surface.background = theme.colors.error;
-        surface.foreground = theme.brightness == ThemeBrightness::Dark
+        surface.foreground = pal.fluent ? pal.on_danger : theme.brightness == ThemeBrightness::Dark
             ? theme.colors.background
             : theme.colors.on_primary;
     } else {
         surface.background = dialog.negative_action_background;
-        surface.foreground = dialog.negative_action_style.foreground;
-        if (tone == ActionTone::Secondary) {
+        surface.foreground = tone == ActionTone::DangerText ? theme.colors.error : dialog.negative_action_style.foreground;
+        if (tone == ActionTone::Secondary || tone == ActionTone::DangerText) {
             surface.border = dialog.negative_action_border;
         }
         btn = std::move(btn).With(dialog.negative_action_indication);
@@ -263,7 +285,8 @@ export View DialogScaffold(
     View body,
     View actions = {},
     DialogSize size = DialogSize::Form,
-    std::optional<float> fixed_height = std::nullopt) {
+    std::optional<float> fixed_height = std::nullopt,
+    std::optional<float> fluent_width = std::nullopt) {
     const ViewportClass viewport = UseViewportClass();
     const bool is_compact = viewport == ViewportClass::Compact;
     float target_width = 500.0F;
@@ -290,6 +313,16 @@ export View DialogScaffold(
         }
     }
 
+    const bool fluent = UseEnvironment<PanitermPalette>().fluent;
+    if (fluent && !is_compact) {
+        switch (size) {
+            case DialogSize::Compact: target_width = 380.0F; break;
+            case DialogSize::Form: target_width = 480.0F; break;
+            case DialogSize::Wide: target_width = 500.0F; break;
+            case DialogSize::Large: target_width = 620.0F; break;
+        }
+        target_width = fluent_width.value_or(target_width);
+    }
     Frame frame{.width = target_width, .max_height = is_compact ? 540.0F : 660.0F};
     if (fixed_height.has_value()) {
         frame.height = *fixed_height;
@@ -308,6 +341,11 @@ export View DialogScaffold(
         parts.push_back(actions);
     }
 
+    if (fluent) {
+        return DialogCard(Column(std::move(parts)).With(
+            frame, Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch)),
+            EdgeInsets::Symmetric(is_compact ? 14.0F : 20.0F, 14.0F));
+    }
     return DialogCard(
         Column(std::move(parts))
             .With(
@@ -345,7 +383,7 @@ View ConfirmDialogContent(
                 },
                 danger ? ActionTone::Danger : ActionTone::Primary),
         }),
-        DialogSize::Compact);
+        DialogSize::Compact, std::nullopt, 390.0F);
 }
 
 export void ShowConfirmDialog(
@@ -369,11 +407,72 @@ export void ShowConfirmDialog(
         DialogOptions{.dismiss_on_outside_press = false});
 }
 
+// 让滚动视口占满工作区，正文单独按限宽测量，避免父级拉伸覆盖正文宽度
+class PreferencesLayout final : public Layout<PreferencesLayout> {
+public:
+    using Layout::Layout;
+
+    static LayoutResult Measure(LayoutContext& context, ViewNode& node, Constraints limits) {
+        const float width = limits.HasBoundedWidth() ? limits.max_width : limits.ConstrainWidth(896.0F);
+        const float inner = std::min(width, 896.0F);
+        LayoutResult result;
+        float height = 0.0F;
+        for (std::size_t i = 0; i < node.ChildCount(); ++i) {
+            auto& child = node.ChildAt(i);
+            const Size size = context.Measure(child, Constraints{inner, inner, 0.0F, limits.max_height});
+            result.Place(child, {(width - inner) * 0.5F, height});
+            height += size.height;
+        }
+        result.SetSize(limits.Constrain({width, height}));
+        return result;
+    }
+};
+
+// 设置与密钥管理保持相同的可用宽度，切换分类只更换正文
 [[huxerui::composable]]
-export View SettingRow(StringVariant label, View control) {
+export View PreferencesPage(StringResource title, View actions, View body) {
+    const auto& fonts = UseEnvironment<PanitermFonts>();
+    const auto& colors = UseTheme().colors;
+    const bool compact = UseViewportClass() != ViewportClass::Expanded;
+    View heading = Text(title).Style({fonts.Ui(20.0F).WithWeight(FontWeight::SemiBold), colors.on_surface});
+    View header = compact
+        ? View(Column {std::move(heading), ScrollPane(std::move(actions), Axis::Horizontal)}
+            .With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch)))
+        : View(Row {std::move(heading).With(Grow(1.0F)), std::move(actions)}
+            .With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)));
+    return ScrollPane(
+        PreferencesLayout {
+            Column {std::move(header), std::move(body)}
+                .With(Spacing(20.0F), CrossAlign(CrossAxisAlignment::Stretch)),
+        }.With(Padding(EdgeInsets::All(compact ? 12.0F : 24.0F))))
+        .With(Grow(1.0F), Background(colors.background));
+}
+
+[[huxerui::composable]]
+export View SettingRow(
+    StringResource label,
+    View control,
+    ImageResource icon,
+    StringResource note) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const bool is_compact = UseViewportClass() == ViewportClass::Compact;
+    const auto& pal = UseEnvironment<PanitermPalette>();
+    if (pal.fluent) {
+        View description = Row {
+            GlyphIcon(icon, 20.0F, theme.colors.on_surface),
+            Column {
+                Text(label).Style({fonts.Ui(13.0F).WithWeight(FontWeight::Medium), theme.colors.on_surface}),
+                Text(note).Style({fonts.Ui(12.0F), pal.text_muted}),
+            }.With(Grow(1.0F), Spacing(3.0F), CrossAlign(CrossAxisAlignment::Stretch)),
+        }.With(Spacing(14.0F), CrossAlign(CrossAxisAlignment::Center));
+        View line = is_compact
+            ? View(Column {std::move(description), control}.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch)))
+            : View(Row {std::move(description).With(Grow(1.0F)), control}
+                .With(Spacing(16.0F), CrossAlign(CrossAxisAlignment::Center)));
+        return std::move(line).With(
+            Frame{.min_height = 66.0F}, Padding(EdgeInsets::Symmetric(16.0F, 12.0F)));
+    }
     if (is_compact) {
         return Column {
             Text(std::move(label))
@@ -398,12 +497,16 @@ export View SettingRow(StringVariant label, View control) {
 
 [[huxerui::composable]]
 export View SettingSwitchRow(
-    StringVariant label,
+    StringResource label,
     bool checked,
     std::function<void(bool)> on_changed,
     bool enabled = true) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
+    if (UseEnvironment<PanitermPalette>().fluent) {
+        return SettingRow(label, Switch(checked).With(Enabled(enabled)).OnChanged(std::move(on_changed)),
+            app::images::icon_sidebar_toggle, app::strings::settings_tray_note);
+    }
     return Row {
         Text(std::move(label))
             .Style({fonts.Ui(13.0F),
@@ -424,7 +527,15 @@ export View SettingSwitchRow(
 export View SettingSectionGroup(StringVariant title, std::vector<View> rows) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
+    if (pal.fluent) {
+        std::vector<View> cards;
+        for (const auto& row : rows) {
+            cards.push_back(Column {row}.With(CrossAlign(CrossAxisAlignment::Stretch),
+                CornerRadius(6.0F), Background(pal.panel_bg), Border{pal.border_subtle, 1.0F}, ClipChildren()));
+        }
+        return Column(std::move(cards)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch));
+    }
     std::vector<View> card_children;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (i > 0) {
@@ -447,7 +558,7 @@ export View SettingSectionGroup(StringVariant title, std::vector<View> rows) {
 }
 
 // 渲染官方发行版栅格图标，未识别具体发行版时统一回退到官方 Linux 企鹅图标
-export View OsLogoIcon(std::string_view os_kind, float size = 18.0F) {
+export ImageResource OsLogoResource(std::string_view os_kind) {
     ImageResource res = app::images::os_linux;
     if (os_kind == "debian") res = app::images::os_debian;
     else if (os_kind == "ubuntu") res = app::images::os_ubuntu;
@@ -455,7 +566,12 @@ export View OsLogoIcon(std::string_view os_kind, float size = 18.0F) {
     else if (os_kind == "rocky") res = app::images::os_rocky;
     else if (os_kind == "alpine") res = app::images::os_alpine;
     else if (os_kind == "arch") res = app::images::os_arch;
-    return Image(res)
+    return res;
+}
+
+// 菜单和常规图标共享同一份发行版资源
+export View OsLogoIcon(std::string_view os_kind, float size = 18.0F) {
+    return Image(OsLogoResource(os_kind))
         .Fit(ImageFit::Contain)
         .With(Frame{.width = size, .height = size});
 }
@@ -472,13 +588,20 @@ export std::string OsDisplayLabel(std::string_view os_kind, std::string_view os_
     return "Linux";
 }
 
-// 渲染实时延迟状态圆点与毫秒读数：绿色(<80ms)、琥珀(80-200ms)、红色(>200ms 或超时)
+// 负值代表探测超时，毫秒分界与主机表、会话概览和状态栏保持一致
+export Color FluentLatencyColor(int ms, const PanitermPalette& pal, Color error) {
+    if (ms < 0 || ms >= 250) {
+        return error;
+    }
+    return ms < 100 ? pal.success : pal.warning;
+}
+
 [[huxerui::composable]]
 export View LatencyBadge(std::optional<int> rtt_ms, bool probing = false) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
 
     if (probing && !rtt_ms.has_value()) {
         return Row {
@@ -502,7 +625,9 @@ export View LatencyBadge(std::optional<int> rtt_ms, bool probing = false) {
                 .LineLimit(1),
         }.With(Spacing(5.0F), CrossAlign(CrossAxisAlignment::Center));
     }
-    const Color col = ms < 80 ? pal.success : (ms <= 200 ? pal.warning : colors.error);
+    const Color col = pal.fluent
+        ? FluentLatencyColor(ms, pal, colors.error)
+        : (ms < 80 ? pal.success : (ms <= 200 ? pal.warning : colors.error));
     return Row {
         StatusDot(col, 6.0F),
         Text(std::to_string(ms) + " ms")

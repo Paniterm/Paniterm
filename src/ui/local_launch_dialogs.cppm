@@ -60,7 +60,7 @@ View PopupMenuRow(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const Color ic = icon_color.value_or(colors.on_surface_variant);
 
     std::vector<View> items;
@@ -101,7 +101,7 @@ View LocalTerminalPopupContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const MenuStyle& menu = UseEnvironment<MenuStyle>();
     const std::string default_tag = UseString(app::strings::local_menu_default);
     const std::string container_label = UseString(app::strings::local_menu_container);
@@ -200,7 +200,7 @@ View LocalTerminalPopupContent(
     }
 
     return Column(std::move(rows)).With(
-        Frame{.min_width = 236.0F, .max_width = 300.0F},
+        pal.fluent ? Frame{.width = 264.0F} : Frame{.min_width = 236.0F, .max_width = 300.0F},
         Padding(menu.content_padding),
         Spacing(2.0F),
         CrossAlign(CrossAxisAlignment::Stretch),
@@ -215,7 +215,7 @@ View SerialTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const TaskScope tasks = UseTaskScope();
     const auto serial_svc = UseService<huxerui::deviceio::Serial>();
 
@@ -444,7 +444,7 @@ View ContainerTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const TaskScope tasks = UseTaskScope();
 
     const State<ContainerDialogDraft> draft_state = UseState(ContainerDialogDraft{});
@@ -600,7 +600,7 @@ View WslTerminalDialogContent(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const TaskScope tasks = UseTaskScope();
 
     const State<WslDialogDraft> draft_state = UseState(WslDialogDraft{});
@@ -674,7 +674,7 @@ View WslTerminalDialogContent(
             ActionButton(app::strings::action_cancel, [ctx] { (void)ctx.Dismiss(); }, ActionTone::Ghost),
             ActionButton(app::strings::action_ssh_connect, submit, ActionTone::Primary),
         }),
-        DialogSize::Compact);
+        DialogSize::Compact, std::nullopt, 400.0F);
 }
 
 } // namespace

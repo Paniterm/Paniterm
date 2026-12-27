@@ -115,7 +115,7 @@ export View SystemSshSection(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const ApplicationHandle application = UseApplication();
     const DialogHandle dialogs = UseDialog();
     const ToastHandle toast = UseToast();

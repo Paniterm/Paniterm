@@ -37,7 +37,10 @@ constexpr std::array<OsChoiceItem, 8> kOsChoices{{
     {"linux", "Linux"},
 }};
 
-QuickConnectForm MakeEmptyRemoteForm(const ps::AppSettings& settings) {
+} // namespace
+
+// 新增主机与表单重置共享连接默认值
+export QuickConnectForm MakeEmptyRemoteForm(const ps::AppSettings& settings) {
     return QuickConnectForm{
         .protocol = ps::SessionProtocol::Ssh,
         .host = TextEditingValue{},
@@ -49,6 +52,8 @@ QuickConnectForm MakeEmptyRemoteForm(const ps::AppSettings& settings) {
     };
 }
 
+namespace {
+
 [[huxerui::composable]]
 View OverviewStatTile(
     std::string count_text,
@@ -57,7 +62,7 @@ View OverviewStatTile(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     return Column {
         Text(std::move(count_text))
             .Style({fonts.Mono(16.0F).WithWeight(FontWeight::SemiBold), value_color})
@@ -96,7 +101,7 @@ export View HomeHostFormPanel(
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
-    const PanitermPalette pal = BuildPanitermPalette(theme);
+    const auto& pal = UseEnvironment<PanitermPalette>();
     const State<bool> form_invalid = UseState(false);
 
     const QuickConnectForm& form = form_state;
@@ -164,6 +169,9 @@ export View HomeHostFormPanel(
     const bool show_key_field =
         form.auth == pssh::AuthMethod::Auto || form.auth == pssh::AuthMethod::PublicKey;
 
+    View remember_toggle = Switch(form.remember_credentials).OnChanged([form_state](bool on) {
+        form_state.Update([on](QuickConnectForm& f) { f.remember_credentials = on; });
+    });
     View form_fields = Column {
         FormFieldLabel(app::strings::field_name),
         TextField(form.name)
@@ -283,13 +291,12 @@ export View HomeHostFormPanel(
               }.With(Spacing(5.0F), CrossAlign(CrossAxisAlignment::Stretch)))
             : View{},
         Row {
-            Switch(form.remember_credentials).OnChanged([form_state](bool on) {
-                form_state.Update([on](QuickConnectForm& f) { f.remember_credentials = on; });
-            }),
+            pal.fluent ? View{} : remember_toggle,
             Text(app::strings::field_remember_credentials)
                 .Style({fonts.Ui(11.5F), colors.on_surface_variant})
                 .LineLimit(1)
                 .With(Grow(1.0F)),
+            pal.fluent ? remember_toggle : View{},
         }.With(Padding(EdgeInsets{.top = 2.0F}), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
         callbacks.on_open_advanced
             ? View(CompactToolButton(
@@ -310,7 +317,7 @@ export View HomeHostFormPanel(
             ActionButton(app::strings::home_save_connect, [validate_and_submit] { validate_and_submit(true); }, ActionTone::Primary)
                 .With(Grow(1.0F)),
         }.With(Padding(EdgeInsets{.top = 4.0F}), Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
-    }.With(Padding(EdgeInsets::All(12.0F)), Spacing(7.0F), CrossAlign(CrossAxisAlignment::Stretch));
+    }.With(Padding(EdgeInsets::All(12.0F)), Spacing(pal.fluent ? 10.0F : 7.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View overview_card = Column {
         Row {
@@ -352,7 +359,7 @@ export View HomeHostFormPanel(
                 is_editing ? app::strings::action_cancel : app::strings::home_clear_form,
                 reset_form),
         }.With(
-            Frame{.height = 48.0F},
+            Frame{.height = pal.fluent ? 44.0F : 48.0F},
             Padding(EdgeInsets::Symmetric(12.0F, 0.0F)),
             Spacing(8.0F),
             CrossAlign(CrossAxisAlignment::Center),

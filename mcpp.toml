@@ -30,6 +30,12 @@ nlohmann.json      = "3.12.0"
 mcpp.plugins = { version = "0.26.1", host-module = true, features = ["dist-appimage", "dist-deb", "dist-rpm", "dist-wix"] }
 
 [dev-dependencies]
+huxerui.huxerui    = { version = "0.9.5", features = ["testing"], patches = [
+    "patches/huxerui-resources.patch",
+    "patches/huxerui-gtk-transform.patch",
+    "patches/huxerui-segment-motion.patch",
+    "patches/huxerui-text-cursor.patch",
+] }
 mcpplibs.mtest = "0.11.3"
 
 [target.'cfg(all(os = "linux", not(env = "android")))'.xlings.workspace]

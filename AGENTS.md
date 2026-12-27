@@ -14,7 +14,7 @@
 | [src/ui/app.cppm](src/ui/app.cppm) | HuxerUI 主窗口、`Terminal` 视图、主题、快捷键与资源接入 |
 | [platform/](platform/) | Linux / Windows / macOS（及后续移动端）平台进程入口与打包资产 |
 | [resources/strings/](resources/strings/)、[resources/strings-zh/](resources/strings-zh/) | 默认英文与中文界面文案，由 `hrc` 编译为 `app.resources` 模块 |
-| [tests/](tests/) | `mcpplibs.mtest` 单元测试与无头布局/传输验证 |
+| [tests/](tests/) | `mcpplibs.mtest` 单元测试、`huxerui.testing` 无头界面交互与内存传输验证 |
 | [project-memory/](project-memory/README.md) | 架构现状、设计决策与已验证坑点 |
 | [.github/workflows/](.github/workflows/) | 三平台 CI（`ci.yml`）、Tag 发布（`release.yml`）与 Pages / APT / RPM 源（`pages.yml`） |
 

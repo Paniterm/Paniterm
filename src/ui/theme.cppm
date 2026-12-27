@@ -5,6 +5,7 @@ import huxerui;
 import huxerui.terminal;
 import paniterm.settings;
 import paniterm.ui.palette;
+import paniterm.ui.fluent_theme;
 
 using namespace huxerui;
 namespace ht = huxerui::terminal;
@@ -28,9 +29,16 @@ export ThemeSpec BuildPanitermThemeSpec(ThemeBrightness brightness, const Panite
     return spec;
 }
 
-// 窗口和终端共用完整的控件样式，Fluent 目前沿用 Huxer Design 的视觉定义
+// 窗口和终端共用完整样式，终端传入的主题已单独隐藏焦点环
 ThemeDefinition BuildPanitermTheme(PanitermStyle style, ThemeSpec spec) {
-    auto definition = HuxerThemeDefinition(std::move(spec));
+    auto definition = HuxerThemeDefinition(spec);
+    if (style.value == ps::UiStyle::Fluent) {
+        const auto palette = FluentPalette(spec.brightness);
+        definition.Set(palette);
+        SetFluentStyles(definition, spec, palette);
+    } else {
+        definition.Set(BuildPanitermPalette(spec));
+    }
     definition.Set(style);
     return definition;
 }
@@ -43,6 +51,10 @@ export View PanitermWindowTheme(State<ps::AppSettings> settings, View content) {
         ? UseSystemThemeBrightness()
         : (current.theme == ps::ThemePreference::Dark ? ThemeBrightness::Dark : ThemeBrightness::Light);
     const PanitermFonts fonts = ResolvePanitermFonts(current);
+    auto spec = BuildPanitermThemeSpec(brightness, fonts);
+    if (current.ui_style == ps::UiStyle::Fluent) {
+        spec = FluentThemeSpec(std::move(spec), FluentPalette(brightness));
+    }
     Environment env;
     env.Set(fonts);
     if (!current.language.empty()) {
@@ -52,7 +64,7 @@ export View PanitermWindowTheme(State<ps::AppSettings> settings, View content) {
     return ProvideEnvironment(
         std::move(env),
         Theme {
-            BuildPanitermTheme(PanitermStyle{current.ui_style}, BuildPanitermThemeSpec(brightness, fonts)),
+            BuildPanitermTheme(PanitermStyle{current.ui_style}, std::move(spec)),
             std::move(content),
         });
 }
@@ -82,8 +94,8 @@ export View WithSegmentedButtonMotion(View content) {
 }
 
 // 收紧 SFTP 工具栏的路径和搜索框，保留大字号需要的自然行高
-export ThemeDefinition SftpToolbarTheme(TextFieldStyle style) {
-    style.outlined.minimum_height = 32.0F;
+export ThemeDefinition SftpToolbarTheme(TextFieldStyle style, bool fluent = false) {
+    style.outlined.minimum_height = fluent ? 28.0F : 32.0F;
     style.padding.top = 5.0F;
     style.padding.bottom = 5.0F;
     ThemeDefinition overrides;
@@ -110,14 +122,18 @@ export ht::TerminalStyle BuildPanitermTerminalStyle(
     const ThemeSpec& theme,
     const PanitermFonts& fonts,
     int font_size,
-    bool cursor_visible = true) {
+    bool cursor_visible = true,
+    PanitermStyle style = {}) {
+    const auto palette = style.value == ps::UiStyle::Fluent
+        ? FluentPalette(theme.brightness)
+        : BuildPanitermPalette(theme);
     const float clamped = static_cast<float>(std::clamp(font_size, 10, 24));
     return ht::TerminalStyle{
         .font = fonts.Mono(clamped),
         // Nerd Font 的行盒已包含行距，避免再次拉高光标
         .line_height_scale = 1.0F,
-        .foreground = theme.colors.on_surface,
-        .background = theme.colors.surface,
+        .foreground = palette.terminal_fg,
+        .background = palette.terminal_bg,
         .cursor = cursor_visible ? theme.colors.primary : Color::Transparent(),
     };
 }
