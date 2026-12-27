@@ -9,7 +9,7 @@ import nlohmann.json;
 import mcpplibs.os;
 import huxerui;
 import huxerui.terminal;
-import DeviceIO;
+import huxerui.deviceio;
 import paniterm.ssh;
 import paniterm.hosts;
 import paniterm.settings;

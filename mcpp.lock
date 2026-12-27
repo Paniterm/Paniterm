@@ -5,106 +5,89 @@
 # file must not change depending on which command ran last.
 version = 2
 
-[target."x86_64-windows-msvc"]
-identity = "x86_64-windows-msvc"
-provider = "msvc"
-
-[package."Lib-DeviceIO"]
+[package."huxerui.deviceio"]
 version = "main"
-source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@f9d03cc53e0d59e6b0c01e2e00175a1f845d15a6"
-hash    = "fnv1a:640db48f7000637e"
-targets = ["x86_64-windows-msvc"]
+source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@5c201fda0cb54f69490fda2df93bd600a3e6fcd6"
+hash    = "fnv1a:3e3649d507ceefce"
 
 [package."huxerui.terminal"]
 version = "main"
-source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@524ed27db3a3750662f98231e08436ae595f5015"
-hash    = "fnv1a:0ffe5a1858564a92"
-targets = ["x86_64-windows-msvc"]
+source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@ce8da934c1edbba87417d36753ce3296b03f1f17"
+hash    = "fnv1a:9281bb5d885a2007"
 
 [package."chriskohlhoff.asio"]
 namespace = "chriskohlhoff"
 version = "1.38.2"
 source  = "index+chriskohlhoff@1.38.2"
 hash    = "fnv1a:1a75559a1744e33b"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.libssh2"]
 namespace = "compat"
 version = "1.11.1"
 source  = "index+compat@1.11.1"
 hash    = "fnv1a:245264bb5cc98410"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.mbedtls"]
 namespace = "compat"
 version = "3.6.8"
 source  = "index+compat@3.6.8"
 hash    = "fnv1a:bb701769e973dc1b"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
 [package."compat.utf8proc"]
 namespace = "compat"
 version = "2.10.0"
 source  = "index+compat@2.10.0"
 hash    = "fnv1a:2a70a2bc726f8aed"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 
-[package."huxerui.huxerui+p70b94a1b5e8d"]
+[package."huxerui.huxerui+p8ff442035bd6"]
 namespace = "huxerui"
-version = "0.9.5"
-source  = "index+huxerui@0.9.5"
-hash    = "fnv1a:e803cfcd425c3dd0"
+version = "0.9.7"
+source  = "index+huxerui@0.9.7"
+hash    = "fnv1a:0c842b0138d296ec"
 override = true
-targets = ["x86_64-windows-msvc"]
-variant = "70b94a1b5e8deddeefa75dc8916d8b28304c18b863808facad845e2a9fd8a8a3"
-patches = ["patches/huxerui-resources.patch#sha256:83e644e7ead55f1128cb6145dd3ee6362234298ed6b2481c5099ef184713e20d", "patches/huxerui-gtk-transform.patch#sha256:87866d6507d13bd55f67a16f241d5c8a88617f075fb8f18bbf69fef4428c91bc", "patches/huxerui-segment-motion.patch#sha256:b2fe6378153087fe5bc255d6c0a1230ab8444f95844df866564d706fb1aa0a27", "patches/huxerui-text-cursor.patch#sha256:d2cef11fcaa4d8b445ba4f70fdb6fd0ed138dfcdc0ef2d56c4d48d4eeb078784"]
+variant = "8ff442035bd6e038b9e7e759eed976d9b7536312f10ac7fddd07980da974c81d"
+patches = ["patches/huxerui-resources.patch#sha256:70b8ac899100c1b5ec671b1fbb0a6f9afa031a158b34f2dfd36ec8c2bb372a8e", "patches/huxerui-gtk-transform.patch#sha256:3c5c5baffea4f7947dc09e33e4579a743144a5b9ffd62d1d973b87daac8e56f9", "patches/huxerui-segment-motion.patch#sha256:b2fe6378153087fe5bc255d6c0a1230ab8444f95844df866564d706fb1aa0a27", "patches/huxerui-text-cursor.patch#sha256:d2cef11fcaa4d8b445ba4f70fdb6fd0ed138dfcdc0ef2d56c4d48d4eeb078784"]
+
+[package."marzer.tomlplusplus"]
+namespace = "marzer"
+version = "3.4.0"
+source  = "index+marzer@3.4.0"
+hash    = "fnv1a:1420a0be548b3b22"
 
 [package."mcpp.plugins"]
 namespace = "mcpp"
-version = "0.26.1"
-source  = "index+mcpp@0.26.1"
-hash    = "fnv1a:a63cc83cc8de541e"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
+version = "0.31.0"
+source  = "index+mcpp@0.31.0"
+hash    = "fnv1a:3d0bb23644a937cd"
 
 [package."openkal"]
 namespace = "mcpplibs"
-version = "0.26.4"
-source  = "index+mcpplibs@0.26.4"
-hash    = "fnv1a:5ff42307721513e5"
-targets = ["x86_64-windows-msvc"]
+version = "0.27.5"
+source  = "index+mcpplibs@0.27.5"
+hash    = "fnv1a:575879076d3902b9"
 
 [package."openkal-linux"]
 namespace = "mcpplibs"
-version = "0.27.6"
-source  = "index+mcpplibs@0.27.6"
-hash    = "fnv1a:4694763324a90219"
-
-[package."openkal-windows"]
-namespace = "mcpplibs"
-version = "0.23.6"
-source  = "index+mcpplibs@0.23.6"
-hash    = "fnv1a:af8c3e2396afeac0"
-targets = ["x86_64-windows-msvc"]
+version = "0.28.11"
+source  = "index+mcpplibs@0.28.11"
+hash    = "fnv1a:520e1731405ad264"
 
 [package."mcpplibs.os"]
 namespace = "mcpplibs"
-version = "0.4.9"
-source  = "index+mcpplibs@0.4.9"
-hash    = "fnv1a:c06e41a4f73f0fdc"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
+version = "0.4.24"
+source  = "index+mcpplibs@0.4.24"
+hash    = "fnv1a:3a8ef5502048005b"
 
-[package."mcpplibs.os+bb3592289c132"]
+[package."mcpplibs.os+ba0423b3b3349"]
 namespace = "mcpplibs"
-version = "0.4.5"
-source  = "index+mcpplibs@0.4.5"
-hash    = "fnv1a:c06e45a4f73f16a8"
-targets = ["x86_64-windows-msvc"]
-programs = ["build:huxerui.huxerui@0.9.5", "build:paniterm@0.2.7"]
+version = "0.4.14"
+source  = "index+mcpplibs@0.4.14"
+hash    = "fnv1a:3a846350203eb3c0"
+programs = ["build:huxerui.huxerui@0.9.7", "build:paniterm@0.2.8"]
 
 [package."nlohmann.json"]
 namespace = "nlohmann"
 version = "3.12.0"
 source  = "index+nlohmann@3.12.0"
 hash    = "fnv1a:65af05f998b1b9d7"
-targets = ["x86_64-windows-gnu", "x86_64-windows-msvc"]
 

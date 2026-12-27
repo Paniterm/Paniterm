@@ -43,7 +43,7 @@ int main() {
     const std::string format = mcpp::pack_format();
     if (format == "deb" || format == "rpm") {
         if (::setenv("MCPP_PACK_FORMAT", "", 1) != 0) return 1;
-        const bool configured = huxerui::rules::configure({ .resources = "resources" });
+        const bool configured = huxerui::rules::configure();
         if (::setenv("MCPP_PACK_FORMAT", format.c_str(), 1) != 0 || !configured) return 1;
         (void)std::fflush(nullptr);
         if (std::system("cd \"$MCPP_MANIFEST_DIR\" && python3 .github/scripts/package_linux.py --prepare-stage") != 0)
@@ -83,7 +83,7 @@ int main() {
         const char* stage = mcpp::pack_stage_dir();
         if (stage == nullptr || *stage == '\0') return 0;
         if (::setenv("MCPP_PACK_FORMAT", "", 1) != 0) return 1;
-        const bool configured = huxerui::rules::configure({ .resources = "resources" });
+        const bool configured = huxerui::rules::configure();
         if (::setenv("MCPP_PACK_FORMAT", format.c_str(), 1) != 0 || !configured) return 1;
         (void)std::fflush(nullptr);
         if (std::system("cd \"$MCPP_MANIFEST_DIR\" && python3 .github/scripts/package_linux.py --prepare-appimage-stage") != 0)
@@ -97,5 +97,5 @@ int main() {
         return mcpp::dist::appimage::generate(image) ? 0 : 1;
     }
 #endif
-    return huxerui::rules::configure({ .resources = "resources" }) ? 0 : 1;
+    return huxerui::rules::configure() ? 0 : 1;
 }

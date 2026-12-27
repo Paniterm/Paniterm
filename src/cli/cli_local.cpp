@@ -4,7 +4,7 @@ import std;
 import nlohmann.json;
 import mcpplibs.os;
 import huxerui;
-import DeviceIO;
+import huxerui.deviceio;
 import paniterm.ssh;
 import paniterm.hosts;
 import paniterm.credentials;
@@ -18,7 +18,7 @@ namespace pt = paniterm::transport;
 
 namespace {
 
-constexpr const char* kPanitermVersion = "0.2.7";
+constexpr const char* kPanitermVersion = "0.2.8";
 
 std::string_view ProtocolName(ps::SessionProtocol p) noexcept {
     switch (p) {

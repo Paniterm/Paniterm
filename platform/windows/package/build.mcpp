@@ -1,0 +1,8 @@
+import mcpp;
+import huxerui.rules;
+
+int main() {
+    return huxerui::rules::configure({
+        .sources = {"../../platform/windows/package/src/setup_page.cppm"},
+    }) ? 0 : 1;
+}

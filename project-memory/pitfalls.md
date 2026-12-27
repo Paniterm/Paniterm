@@ -7,13 +7,15 @@
 - **处理**：在 [mcpp.toml](../mcpp.toml) 的 Linux workspace 显式声明 `xim:glib` 与 `xim:fontconfig`，并在 [build.mcpp](../build.mcpp) 通过 `link_linux_xpkg_closure()` 追加 `-L` 与 `-Wl,-rpath`。
 
 ## 2. `huxerui.huxerui` 补丁变体冲突与 macOS `mcpp test`
-- HuxerUI 0.9.5 的 `files_below()` 会让 Git 依赖监听包外的 SDK 资源目录，触发 `which leaves the package`。[资源构建补丁](../patches/huxerui-resources.patch) 只为包内资源注册目录监听，外部资源文件仍作为 `hrc` 的显式输入。
-- HuxerUI 0.9.5 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
-- HuxerUI 0.9.5 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
-- HuxerUI 0.9.5 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。
-- [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，补丁通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
-- `huxerui.rules` 0.9.5 在 macOS 上根据 `graph.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
+- HuxerUI 0.9.7 从 `[package.metadata.huxerui]` 读取 `resources`，已自行限制资源目录监听范围。应用和打包分支均调用无参 `huxerui::rules::configure()`。
+- HuxerUI 0.9.7 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
+- HuxerUI 0.9.7 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
+- HuxerUI 0.9.7 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。[GTK 4.16 的 Cairo 快照](https://github.com/GNOME/gtk/blob/4.16.13/gtk/gtksnapshot.c#L2320-L2344) 还会缩放平移量，导致首页 SVG 图标移出裁剪区域。补丁让 Cairo 在节点的局部坐标系中绘制，再由 GSK 应用变换。
+- [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，[资源构建补丁](../patches/huxerui-resources.patch) 此时通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
+- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
+- SDK 构建规则依赖 `mcpp.plugins 0.26.1`。根包将其统一覆盖为 `0.31.0`，否则构建程序会同时加载两版 `mcpp.dist.appimage`。
 - Windows 上用临时 `USERPROFILE` 隔离启动时，需在临时目录内创建 `AppData\Local`。SDK 通过 `SHGetKnownFolderPath` 查询该目录，仅设置 `LOCALAPPDATA` 会导致启动时报 `could not resolve Local App Data`。
+- Windows 旧版安装包和 HuxerUI 模板生成的 Burn 升级标识不同。[Bundle.wxs.in](../platform/windows/package/Bundle.wxs.in) 沿用 v0.2.7 的 `UpgradeCode`，MSI 仍由应用 ID 加 `.msi` 派生。更新模板时用 [分发测试](../tests/test_distribution.py) 核对两者。
 
 ## 3. Linux 下 `compat.libssh2` 静态 `zlib` 与运行时 `libz.so.1` 符号重叠
 - **现象**：若启用 `compat.libssh2` 默认 `zlib` 特性，静态 `compat.zlib@1.3.2` 会与 Linux GTK4 运行时加载的 `libz.so.1` 产生 10 个符号重叠告警。
@@ -28,7 +30,7 @@
 - **处理**：统一改用 `item.key()` 与 `item.value()`，并将 `nlohmann.json` 限制在实现单元内使用。
 
 ## 6. `huxerui.terminal` 模块生成开关、粘贴确认补丁与局部主题边界
-- `Lib-Terminal` 由 `huxerui.rules` 根据公开头文件生成 `modules/terminal.cppm`，项目直接 `import huxerui.terminal;`。升级时应核对 Git 提交中的 SDK 约束，单看库版本号 `0.1.0` 无法区分适配的 SDK。
+- `Lib-Terminal` 由 `huxerui.rules` 根据公开头文件生成 `modules/terminal.cppm`，项目直接 `import huxerui.terminal;`。升级时应核对 Git 提交中的 SDK 约束，单看库版本号无法区分适配的 SDK。
 - **补丁与主题注意**：`huxerui.terminal` 为本仓库单边依赖，通过 [mcpp.toml](../mcpp.toml) 挂载 [lib-terminal.patch](../patches/lib-terminal.patch) 为 `TerminalOptions` 扩展 `confirm_paste` 回调（接收待粘贴文本与接收修改后文本的提交回调），使多行粘贴确认接入可编辑多行等宽输入框与双语资源。此外在 `TerminalCanvasView` 局部隐藏 `focus_ring` 时必须使用完整的 `Theme { TerminalThemeDefinition(theme), ... }`，不可使用裸 `ProvideEnvironment(ThemeSpec, ...)`，否则 HuxerUI `FindThemeStyleValue` 遇到裸 `ThemeSpec` 边界会停止向上查找并令子树内的 `DialogStyle` / `MenuStyle` 回退为浅色默认值。
 
 ## 7. `compat.libssh2`（`compat.mbedtls` 后端）密钥算法支持边界
@@ -45,6 +47,6 @@
   - 在 [platform/linux/main.cpp](../platform/linux/main.cpp) 的 GUI 启动路径中调用 `g_set_prgname("paniterm")`（对齐桌面 `app_id`/`WM_CLASS` 图标），并通过 `HasBundledGtk()` 检测到邻近 `../lib/libgtk-4.so.1` 存在（即 `self-contained` 便携模式）且 `GDK_BACKEND` 未显式指定、`DISPLAY` 存在时默认设置 `GDK_BACKEND=x11,wayland`（规避捆绑 `libgtk-4.so.1` 崩溃，而 `--mode system` 使用宿主机系统 GTK4 时保留原生 Wayland），同时将未设置的 `GIO_MODULE_DIR` 指向首个存在的 64 位目录（`/usr/lib/x86_64-linux-gnu/gio/modules` 或 `/usr/lib64/gio/modules`）。
   - 在 [package_desktop.py](../.github/scripts/package_desktop.py) 的 `linux_runtime()` 对 `self-contained` 便携包捆绑的 `lib/**/*.so*` 执行 `strip --strip-debug` 剥离约 `34.82 MiB` DWARF 调试段并在 `refresh_metadata()` 自动重算 `mcpp-package.json` 校验和；而 [package_linux.py](../.github/scripts/package_linux.py) 构建的 `.deb`/`.rpm` 已采用 `mcpp --mode system` 并在 [build.mcpp](../build.mcpp) 声明宿主机包依赖（注：当前 `mcpp` 仍绑定 `xim-x-glibc 2.44`，故 `--mode system` 原生 `.deb`/`.rpm` 现阶段需宿主具备 `glibc >= 2.43` 与 `gtk4 >= 4.14`，后续待 `HuxerUI` 支持 `--sysroot path:/` 后向下兼容老发行版）。
 
-## 10. `Lib-DeviceIO` 编译与串口能力边界
+## 10. `Lib-DeviceIO` 串口能力边界
 - [mcpp.lock](../mcpp.lock) 锁定的上游提交已使用 `-DDEVICEIO_USB_BACKEND`，在引入 `libusb.h` 前定义 `NOMINMAX`，并为非 Android Linux 启用 `HAVE_CLOCK_GETTIME`，无需额外补丁。
-- 串口通过 `EnumerateAsync()` 和 `OpenAsync(SerialPortId, SerialSettings)` 访问，不能直接打开 `/dev/pts/*` 路径。`SerialSettings` 仅支持 1 或 2 个停止位，不支持软硬件流控。串口 UI 与 `ValidateSerialConfig` 遵循相同限制。
+- 串口通过 `huxerui.deviceio` 模块的 `EnumerateAsync()` 按端口名称匹配 `SerialPortId`，再调用 `OpenAsync(SerialPortId, SerialSettings)`，不能直接打开 `/dev/pts/*` 路径。`SerialSettings` 仅支持 1 或 2 个停止位，不支持软硬件流控。串口 UI 与 `ValidateSerialConfig` 遵循相同限制。

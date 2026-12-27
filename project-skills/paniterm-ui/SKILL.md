@@ -23,6 +23,7 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 
 ## 文案、主题与可访问性
 
+- [Windows 安装界面](../../platform/windows/package/src/setup_page.cppm) 跟随系统主题，独立使用 `installer.resources`。同步维护 [安装器资源](../../platform/windows/package/resources/) 下的英文、中文和应用图标。
 - 界面文案统一通过 `app::strings::*` 引用。`hrc` 按目录识别语言，默认英文放在 [strings/default.properties](../../resources/strings/default.properties)，中文放在 [strings-zh/zh.properties](../../resources/strings-zh/zh.properties)。新增键须中英同步并核对占位符。
 - 主窗口与工具窗口使用 SDK 默认 `HuxerTheme`，通过 `BuildPanitermThemeSpec` 应用字体。自绘控件从 `UseTheme()` 和 `UseEnvironment` 获取颜色与组件样式。
 - 优先使用 SDK 控件。跨页面的图标按钮、紧凑操作和图文下拉框复用 `ui_kit.cppm` 的 `IconActionButton`、`CompactToolButton`、`DropdownSelect`，分别由 `IconButton`、`Chip`、`Select` 处理交互。数字步进使用 `SpinBox`。

@@ -4,7 +4,7 @@ import std;
 import mcpplibs.os;
 import huxerui;
 import huxerui.terminal;
-import DeviceIO;
+import huxerui.deviceio;
 import app.resources;
 import paniterm.log;
 import paniterm.ssh;

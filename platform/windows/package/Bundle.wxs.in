@@ -1,0 +1,22 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Keep the Burn upgrade identity used by the original Paniterm setup through v0.2.7. -->
+  <Bundle Name="Paniterm" Manufacturer="Paniterm" Version="@HUXERUI_WINDOWS_PROJECT_VERSION@"
+          UpgradeCode="EA853690-21BC-52E7-AB5A-52E34A2E3637"
+          IconSourceFile="!(bindpath.Project)\app.ico">
+    <BootstrapperApplication SourceFile="!(bindpath.Installer)\paniterm-Installer.exe">
+      <PayloadGroupRef Id="HuxerUIInstallerPayloads" />
+    </BootstrapperApplication>
+    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles64Folder]Paniterm" />
+    <Variable Name="CreateDesktopShortcut" Type="numeric" Value="0" />
+    <Variable Name="HuxerUIMsiUpgradeCode" Type="string" Value="@HUXERUI_WINDOWS_MSI_UPGRADE_CODE@" />
+    <Variable Name="HuxerUIApplications" Type="string" Value="paniterm.exe" />
+    <Variable Name="HuxerUIAppClosePolicy" Type="string" Value="close" />
+    <Chain>
+      <MsiPackage SourceFile="!(bindpath.Package)\paniterm.msi">
+        <MsiProperty Name="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+        <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
+        <MsiProperty Name="CREATE_DESKTOP_SHORTCUT" Value="[CreateDesktopShortcut]" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>

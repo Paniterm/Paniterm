@@ -3,7 +3,7 @@ export module paniterm.ui.session_dialog;
 import std;
 import mcpplibs.os;
 import huxerui;
-import DeviceIO;
+import huxerui.deviceio;
 import app.resources;
 import paniterm.log;
 import paniterm.ssh;

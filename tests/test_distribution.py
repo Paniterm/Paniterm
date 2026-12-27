@@ -4,9 +4,14 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import json
+import re
 import sys
 import tempfile
+import tomllib
 import unittest
+from unittest.mock import patch
+import uuid
+import xml.etree.ElementTree as ET
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/build_pages.py"
@@ -195,6 +200,85 @@ class NativePackageBoundaries(unittest.TestCase):
             "macos-arm64.dmg",
         ):
             self.assertIn(suffix, PAGES.LABELS)
+
+
+class WindowsInstaller(unittest.TestCase):
+    root = SCRIPT.parents[2]
+    package = root / "platform/windows/package"
+
+    def test_upgrade_identity_matches_published_setup(self):
+        # Burn and MSI track related versions independently. Keep both v0.2.7 identities.
+        manifest = tomllib.loads((self.root / "mcpp.toml").read_text(encoding="utf-8"))
+        app_id = manifest["package"]["metadata"]["huxerui"]["id"]
+        code = str(uuid.uuid5(uuid.NAMESPACE_DNS, app_id + ".msi")).upper()
+        self.assertEqual(code, "67FC8D7B-3DF4-5C20-B439-61D61CDA4A0F")
+        bundle = ET.parse(self.package / "Bundle.wxs.in").find("{*}Bundle")
+        msi = ET.parse(self.package / "Package.wxs.in").find("{*}Package")
+        self.assertEqual(bundle.get("UpgradeCode"), "EA853690-21BC-52E7-AB5A-52E34A2E3637")
+        self.assertEqual(msi.get("UpgradeCode"), "@HUXERUI_WINDOWS_MSI_UPGRADE_CODE@")
+        variables = {var.get("Name"): var.get("Value") for var in bundle.findall("{*}Variable")}
+        self.assertEqual(variables["HuxerUIMsiUpgradeCode"], msi.get("UpgradeCode"))
+        self.assertEqual(variables["HuxerUIApplications"], "paniterm.exe")
+        self.assertEqual(variables["CreateDesktopShortcut"], "0")
+        self.assertEqual({s.get("Target") for s in msi.findall(".//{*}Shortcut")}, {"[INSTALLFOLDER]paniterm.exe"})
+
+    def test_installer_has_both_languages_and_the_application_icon(self):
+        page = (self.package / "src/setup_page.cppm").read_text(encoding="utf-8")
+        keys = set(re.findall(r"installer_strings::(\w+)", page))
+        resources = self.package / "resources"
+        for locale in ("strings", "strings-zh"):
+            strings = (resources / locale / "common.properties").read_text(encoding="utf-8")
+            self.assertEqual(set(re.findall(r"^(\w+)[ \t]*=[ \t]*\S", strings, re.M)), keys, locale)
+        self.assertEqual((resources / "images/app_icon.png").read_bytes(),
+                         (self.root / "resources/images/app_icon.png").read_bytes())
+
+    def prepare_project(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "dist").mkdir()
+        template = root / "platform/windows/package/mcpp.toml.in"
+        template.parent.mkdir(parents=True)
+        template.write_bytes((self.package / "mcpp.toml.in").read_bytes())
+        project = root / ".huxerui/installer"
+        project.mkdir(parents=True)
+        manifest = template.read_text(encoding="utf-8").replace("@HUXERUI_WINDOWS_PROJECT_VERSION@", "1.2.3")
+        (project / "mcpp.toml").write_text(manifest.replace("@HUXERUI_HOME@", "sdk"), encoding="utf-8")
+        return root, project
+
+    @patch.object(DESKTOP.subprocess, "run")
+    def test_setup_stages_the_installer_before_binding_the_bundle(self, run):
+        root, project = self.prepare_project()
+        stage = project / "target/dist/installer-stage"
+        resources = stage / "paniterm-Installer.resources/huxerui"
+        (resources / "installer/images").mkdir(parents=True)
+        for path in (stage / "paniterm-Installer.exe", stage / "mbanative.dll",
+                     resources / "resources.bin", resources / "installer/images/app_icon.png"):
+            path.write_bytes(b"payload")
+        (stage / "mcpp-package.json").write_text('{"name":"paniterm","version":"1.2.3"}', encoding="utf-8")
+        (root / "setup.exe").write_bytes(b"MZ" + bytes(100_000))
+        run.return_value.stdout = json.dumps({"data": {"artifacts": [{"path": "setup.exe"}]}})
+        output = DESKTOP.windows_setup_installer(root / "dist", "1.2.3", "ci")
+        self.assertEqual(output.name, "paniterm-1.2.3-windows-x86_64.exe")
+        configure, pack, setup = run.call_args_list
+        self.assertEqual([call.kwargs["cwd"] for call in run.call_args_list], [root, project, root])
+        self.assertIn("--configure-only", configure.args[0])
+        self.assertEqual(pack.args[0], ["mcpp", "pack", "--pkg-format", "dir", "--output", "installer-stage"])
+        self.assertIn("setup", setup.args[0])
+        self.assertIn("ci", setup.args[0])
+
+    @patch.object(DESKTOP.subprocess, "run")
+    def test_setup_stops_on_stale_or_incomplete_installer(self, run):
+        root, project = self.prepare_project()
+        with self.assertRaisesRegex(RuntimeError, "version differs"):
+            DESKTOP.windows_setup_installer(root / "dist", "1.2.4", "release-size")
+        self.assertEqual(run.call_count, 1)
+        stage = project / "target/dist/installer-stage"
+        stage.mkdir(parents=True)
+        (stage / "paniterm-Installer.exe").write_bytes(b"payload")
+        with self.assertRaisesRegex(RuntimeError, "mbanative.dll"):
+            DESKTOP.windows_setup_installer(root / "dist", "1.2.3", "dev")
+        self.assertIn("--dev", run.call_args.args[0])
 
 
 if __name__ == "__main__":
