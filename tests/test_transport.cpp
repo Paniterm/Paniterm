@@ -15,7 +15,7 @@ import std;
 import asio;
 import huxerui;
 import huxerui.terminal;
-import DeviceIO;
+import huxerui.deviceio;
 import mcpplibs.mtest;
 import paniterm.settings;
 import paniterm.transport;

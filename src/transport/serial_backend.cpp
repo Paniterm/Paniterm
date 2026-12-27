@@ -3,7 +3,7 @@ module paniterm.transport;
 import std;
 import huxerui;
 import huxerui.terminal;
-import DeviceIO;
+import huxerui.deviceio;
 import paniterm.transport.detail;
 
 namespace paniterm::transport {

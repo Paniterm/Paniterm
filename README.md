@@ -31,11 +31,11 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 
 ## 技术栈
 
-- 构建与依赖管理：[mcpp](https://github.com/mcpp-community/mcpp)（纯 C++23 Modules 构建图）
-- 界面采用 `huxerui.huxerui`（`0.9.5`）自带的 Huxer Design，支持浅色、深色和跟随系统。分段选择器使用[换向补丁](patches/huxerui-segment-motion.patch)，连续切换时从当前位置滑向最新选择。
+- 构建与依赖管理（CI 使用 2026.12.13.2）：[mcpp](https://github.com/mcpp-community/mcpp)（纯 C++23 Modules 构建图）
+- 界面采用 `huxerui.huxerui`（`0.9.7`）自带的 Huxer Design，支持浅色、深色和跟随系统。分段选择器使用[换向补丁](patches/huxerui-segment-motion.patch)，连续切换时从当前位置滑向最新选择。
 - [文本指针补丁](patches/huxerui-text-cursor.patch) 让鼠标悬停在可编辑输入框时显示 I 形指针。
 - Linux 构建自动应用 [GTK 兼容补丁](patches/huxerui-gtk-transform.patch)，用于 Cairo 渲染器下的 SVG 图标和滚动内容。
-- 终端与设备通信使用 `huxerui.terminal`（`0.1.0`）和 `Lib-DeviceIO`（`0.1.0`），Git 提交由 [mcpp.lock](mcpp.lock) 锁定。
+- 终端与设备通信使用 `huxerui.terminal`（`0.1.1`）和 `huxerui.deviceio`（`0.1.0`），Git 提交由 [mcpp.lock](mcpp.lock) 锁定。
 - SSH 协议栈：`compat.libssh2`（`1.11.1`，内置 `compat.mbedtls` 图内源码编译）+ `chriskohlhoff.asio`
 
 ## 构建与测试
@@ -52,6 +52,10 @@ mcpp test
 ```
 
 `mcpp test` 会自动启用 `huxerui.testing`，在无头窗口中验证导航动效和 SFTP 文件夹操作，使用内存目录，无需连接 SSH 服务器。
+
+### Windows x64 安装包
+
+在 Windows x64 上执行 `python .github/scripts/package_desktop.py windows-x86_64 --profile release-size`，可在 `dist/` 生成便携版 ZIP 和 [Paniterm 安装器](platform/windows/package/) EXE。安装器跟随系统浅深色，支持中英文、选择安装目录和可选的桌面快捷方式。再次运行同版本安装器可修复或卸载。
 
 ## 项目规范与目录
 

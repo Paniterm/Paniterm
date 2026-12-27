@@ -13,10 +13,11 @@
 | [src/session/](src/session/) | 终端标签页状态、连接配置与非 UI 会话模型 |
 | [src/ui/app.cppm](src/ui/app.cppm) | HuxerUI 主窗口、`Terminal` 视图、主题、快捷键与资源接入 |
 | [platform/](platform/) | Linux / Windows / macOS（及后续移动端）平台进程入口与打包资产 |
+| [platform/windows/package/](platform/windows/package/) | Windows 独立安装界面、双语资源、WiX Bundle 与 MSI 模板 |
 | [resources/strings/](resources/strings/)、[resources/strings-zh/](resources/strings-zh/) | 默认英文与中文界面文案，由 `hrc` 编译为 `app.resources` 模块 |
 | [tests/](tests/) | `mcpplibs.mtest` 单元测试、`huxerui.testing` 无头界面交互与内存传输验证 |
 | [project-memory/](project-memory/README.md) | 架构现状、设计决策与已验证坑点 |
-| [.github/workflows/](.github/workflows/) | 三平台 CI（`ci.yml`）、Tag 发布（`release.yml`）与 Pages / APT / RPM 源（`pages.yml`） |
+| [.github/workflows/](.github/workflows/) | 三平台 CI（桌面构建固定 mcpp 2026.12.13.2，`ci.yml`）、Tag 发布（`release.yml`）与 Pages / APT / RPM 源（`pages.yml`） |
 
 ## 按任务必读
 
@@ -34,8 +35,8 @@
 - 延续纯 C++23 Modules 架构：`src/` 下 `.cppm` 接口与 `src/ui/` 禁止 `#include` / `#if` / `#pragma`；`libssh2` 等 C 头文件严格隔离在独立 `.cpp` 实现单元的全局模块片段内。
 - 单文件行数上限：源码与测试单文件不超过 **1,000 行**；超限按职责拆分，且 Composable `.cppm` 文件名 stem 全局唯一。
 - 非 Composable 文件（如 `build.mcpp`、`src/session/`、`src/ssh/`）禁止包含区分大小写的 `Use` 子串，防止 `hcg` 误扫描。
-- 保持 `[build] sources = []`，由 `huxerui.rules::configure` 接管源码发现与 `hcg` / `hrc`；不手改 `target/`、`.mcpp/`、`.huxerui/` 或 `mcpp.lock`。
-- 升级 HuxerUI 时一并核对 `Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 约束，检查 [资源构建补丁](patches/huxerui-resources.patch)、[GTK 变换补丁](patches/huxerui-gtk-transform.patch)、[分段换向补丁](patches/huxerui-segment-motion.patch)、[文本指针补丁](patches/huxerui-text-cursor.patch) 与 [终端粘贴补丁](patches/lib-terminal.patch) 是否仍适用。
+- 保持 `[build] sources = []`，在 `[package.metadata.huxerui]` 声明资源目录，由 `huxerui::rules::configure()` 接管源码发现与 `hcg` / `hrc`；不手改 `target/`、`.mcpp/`、`.huxerui/` 或 `mcpp.lock`。
+- 升级 HuxerUI 时一并核对 `Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 约束及构建规则的 `mcpp.plugins` 版本，检查 [资源构建补丁](patches/huxerui-resources.patch)、[GTK 变换补丁](patches/huxerui-gtk-transform.patch)、[分段换向补丁](patches/huxerui-segment-motion.patch)、[文本指针补丁](patches/huxerui-text-cursor.patch) 与 [终端粘贴补丁](patches/lib-terminal.patch) 是否仍适用。
 - 使用 `mcpp`（构建、测试、打包、依赖调整或排错）时，必须先执行 `mcpp --agent-skill-doc` 保证其在当前上下文中；涉及具体子命令、依赖包、构建决策或报错码时，按需补充 `mcpp <cmd> --agent-skill-doc`、`mcpp info <pkg> --agent-skill-doc`、`mcpp why` 与 `mcpp explain`。
 - 阻塞网络 I/O 与 SSH 握手放入任务线程/协程，不阻塞 UI 线程；回调捕获状态句柄或 `weak_ptr`，不在组合期写 `State`。
 - SSH 安全底线：不得为“连通”默认关闭服务器 HostKey 校验；已知主机校验失败须明确提示并交由用户确认；密钥口令与认证凭据不写入明文日志。
@@ -54,9 +55,9 @@ mcpp test
 规范守卫（均应无异常匹配输出）：
 
 ```bash
-rg -n "^#" src/ui/ src/session/*.cppm src/ssh/*.cppm src/transport/*.cppm src/cli/*.cppm
-rg -n "Use" build.mcpp src/session/ src/ssh/ src/transport/ src/cli/*.cpp src/cli/cli.cppm
-find src tests -type f \( -name '*.cpp' -o -name '*.cppm' -o -name '*.hpp' \) -exec sh -c 'for f; do n=$(wc -l < "$f"); [ "$n" -gt 1000 ] && echo "$f: $n"; done' _ {} +
+rg -n "^#" src/ui/ src/session/*.cppm src/ssh/*.cppm src/transport/*.cppm src/cli/*.cppm platform/windows/package/src/*.cppm
+rg -n "Use" build.mcpp src/session/ src/ssh/ src/transport/ src/cli/*.cpp src/cli/cli.cppm platform/windows/package/{build.mcpp,src/main.cpp}
+find src tests platform -type f \( -name '*.cpp' -o -name '*.cppm' -o -name '*.hpp' \) -exec sh -c 'for f; do n=$(wc -l < "$f"); [ "$n" -gt 1000 ] && echo "$f: $n"; done' _ {} +
 ```
 
 ## 规范维护

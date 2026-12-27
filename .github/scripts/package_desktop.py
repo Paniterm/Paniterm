@@ -154,9 +154,37 @@ def windows_runtime(tree: Path) -> None:
             raise RuntimeError(f"Windows package is missing redistributable {name}")
 
 
+def stage_windows_installer(root: Path, version: str, profile: str) -> None:
+    """Follow HuxerUI's Windows setup sequence with the SDK selected by the app."""
+    require_file(root / "platform/windows/package/mcpp.toml.in")
+    subprocess.run(["mcpp", "build", "--profile", profile, "--configure-only"], cwd=root, check=True)
+    project = root / ".huxerui/installer"
+    manifest = tomllib.loads(require_file(project / "mcpp.toml").read_text(encoding="utf-8"))
+    if manifest["package"]["version"] != version:
+        raise RuntimeError("Windows installer version differs from the application")
+    # The generated package has its own profiles. CI and release-size use its release build.
+    command = ["mcpp", "pack", "--pkg-format", "dir", "--output", "installer-stage"]
+    if profile == "dev":
+        command.append("--dev")
+    subprocess.run(command, cwd=project, check=True)
+    stage = project / "target/dist/installer-stage"
+    for relative in (
+        "paniterm-Installer.exe",
+        "mbanative.dll",
+        "paniterm-Installer.resources/huxerui/resources.bin",
+        "paniterm-Installer.resources/huxerui/installer/images/app_icon.png",
+    ):
+        require_file(stage / relative)
+    metadata = json.loads(require_file(stage / "mcpp-package.json").read_text(encoding="utf-8"))
+    if metadata.get("name") != "paniterm" or metadata.get("version") != version:
+        raise RuntimeError("Staged Windows installer does not match the application")
+
+
 def windows_setup_installer(dist: Path, version: str, profile: str) -> Path:
+    stage_windows_installer(dist.parent, version, profile)
     result = subprocess.run(
         ["mcpp", "pack", "paniterm", "--profile", profile, "--pkg-format", "setup", "--message-format", "json"],
+        cwd=dist.parent,
         check=True,
         stdout=subprocess.PIPE,
         text=True,
@@ -165,7 +193,7 @@ def windows_setup_installer(dist: Path, version: str, profile: str) -> Path:
     exes = [Path(item["path"]) for item in artifacts if Path(item["path"]).suffix.lower() == ".exe"]
     if len(exes) != 1:
         raise RuntimeError(f"Expected one Windows setup installer .exe, found {artifacts}")
-    source = require_file(exes[0])
+    source = require_file(dist.parent / exes[0])
     if source.stat().st_size < 100_000:
         raise RuntimeError(f"Windows setup installer is implausibly small: {source} ({source.stat().st_size} bytes)")
     with source.open("rb") as stream:

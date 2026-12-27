@@ -11,7 +11,8 @@ Paniterm builds upon the following third-party open-source components, whose
 respective licenses are preserved verbatim under licenses/:
 
 - HuxerUI (MIT License + Unicode License V3): licenses/HuxerUI.txt
-- HuxerUI Lib-Terminal (MIT License): licenses/Lib-Terminal.txt
+- HuxerUI Lib-Terminal and Lib-DeviceIO (MIT License): licenses/Lib-Terminal.txt
+- libusb (LGPL-2.1-or-later): licenses/libusb.txt
 - libvterm (MIT License): licenses/libvterm.txt
 - libssh2 (BSD-3-Clause License): licenses/libssh2.txt
 - Mbed TLS (Apache-2.0): licenses/mbedtls.txt
@@ -19,8 +20,9 @@ respective licenses are preserved verbatim under licenses/:
 - utf8proc (MIT + Unicode-3.0): licenses/utf8proc.txt
 - nlohmann/json (MIT License): licenses/nlohmann-json.txt
 
-Note on HuxerUI 0.9.5:
-The selected HuxerUI 0.9.5 distribution's LICENSE contains the MIT License and
+Note on HuxerUI 0.9.7:
+Paniterm's Windows setup adapts the HuxerUI Windows installer template.
+The selected HuxerUI 0.9.7 distribution's LICENSE contains the MIT License and
 the Unicode License V3 notice (for Unicode character data). While its package
 manifest labels HuxerUI as Apache-2.0, we preserve the actual LICENSE text
 verbatim in licenses/HuxerUI.txt.

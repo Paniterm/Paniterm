@@ -2,7 +2,7 @@ export module paniterm.cli.runner;
 
 import std;
 import huxerui;
-import DeviceIO;
+import huxerui.deviceio;
 
 namespace paniterm::cli {
 

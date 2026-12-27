@@ -23,6 +23,7 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 
 ## 文案、主题与可访问性
 
+- [Windows 安装界面](../../platform/windows/package/src/setup_page.cppm) 跟随系统主题，独立使用 `installer.resources`。同步维护 [安装器资源](../../platform/windows/package/resources/) 下的英文、中文和应用图标。
 - 界面文案统一通过 `app::strings::*` 引用。`hrc` 按目录识别语言，默认英文放在 [strings/default.properties](../../resources/strings/default.properties)，中文放在 [strings-zh/zh.properties](../../resources/strings-zh/zh.properties)。新增键须中英同步并核对占位符。
 - 主窗口与工具窗口统一使用 `PanitermWindowTheme`。界面风格 `ui_style` 与色彩模式 `theme` 独立。自绘控件从 `UseTheme()` 和 `UseEnvironment` 获取颜色与组件样式，需要区分风格时读取 `UseEnvironment<PanitermStyle>()`。终端局部主题与窗口共用 `BuildPanitermTheme`，保持完整的菜单与弹窗样式。
 - Fluent UI 的样式与动效分别放在 [fluent_theme.cppm](../../src/ui/fluent_theme.cppm) 和 [fluent_motion.cppm](../../src/ui/fluent_motion.cppm)。页面从 `UseEnvironment<PanitermPalette>()` 读取语义色和 `fluent` 标志。切换风格不重建工作区和终端会话。

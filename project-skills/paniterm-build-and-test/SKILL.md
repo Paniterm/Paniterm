@@ -9,15 +9,16 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 
 ## 构建边界
 
-- 保持 `[build] sources = []`，由 `huxerui.rules::configure({ .resources = "resources" })` 接管源码扫描、`hcg` 转换与 `hrc` 资源编译。
+- 保持 `[build] sources = []`，在 `[package.metadata.huxerui]` 声明 `resources = "resources"`，由 `huxerui::rules::configure()` 接管源码扫描、`hcg` 转换与 `hrc` 资源编译。
 - 不将原始 `src/` 与 `.huxerui/generated/` 重复加入编译；不手改 `target/`、`.mcpp/`、`.huxerui/` 或 `mcpp.lock`。
 - Linux 下 [mcpp.toml](../../mcpp.toml) 的 `xim:glib` / `xim:fontconfig` workspace 声明与 [build.mcpp](../../build.mcpp) 的 `link_linux_xpkg_closure()` 必须同步维护，确保链接库与运行时 rpath 一致。
-- `huxerui.terminal` 与 `Lib-DeviceIO` 的 Git 提交均依赖 `huxerui.huxerui = "0.9.5"`。升级时按需用 `mcpp update <包名>` 刷新对应提交，再构建并检查锁文件。
-- [huxerui-resources.patch](../../patches/huxerui-resources.patch) 限制依赖包的资源目录监听范围。保留补丁时需用 `override = true` 让整张依赖图使用同一个 SDK 变体。
-- [huxerui-gtk-transform.patch](../../patches/huxerui-gtk-transform.patch) 在 Linux 保留二维平移和缩放类型。升级 SDK 后用 `GSK_RENDERER=cairo` 检查 SVG 图标、下拉选项和滚动内容。
+- `huxerui.terminal` 与 `huxerui.deviceio` 的 Git 提交均依赖 `huxerui.huxerui = "0.9.7"`。升级时按需用 `mcpp update <包名>` 刷新对应提交，再构建并检查锁文件。
+- [huxerui-resources.patch](../../patches/huxerui-resources.patch) 在补丁变体下为 SDK 根目录提供备用查找路径。保留补丁时需用 `override = true` 让整张依赖图使用同一个 SDK 变体。
+- `mcpp.plugins` 使用 `override = true` 统一应用和 SDK 构建规则的插件版本，避免在同一构建程序中重复声明 `mcpp.dist.*` 模块。
+- [huxerui-gtk-transform.patch](../../patches/huxerui-gtk-transform.patch) 在 Linux 保留二维变换并用局部坐标绘制 Cairo 节点。升级 SDK 后用 `GSK_RENDERER=cairo` 检查首页、下拉菜单打开和关闭时的 SVG 图标及滚动内容。
 - [huxerui-segment-motion.patch](../../patches/huxerui-segment-motion.patch) 让分段控件在推进动画前读取新目标。升级时用 `mcpp test theme` 核对中途换向和胶囊宽度。
 - [huxerui-text-cursor.patch](../../patches/huxerui-text-cursor.patch) 为启用的 `TextField` 提供 I 形鼠标指针。升级时检查表单、密码框、多行编辑器和 `SpinBox` 数字区的悬停效果，确认禁用输入框与加减按钮仍使用各自的指针。
-- [lib-terminal.patch](../../patches/lib-terminal.patch) 保留可编辑的多行粘贴确认。Windows 上首次拉取时应与 CI 一样使用 LF，避免补丁上下文不匹配。
+- [lib-terminal.patch](../../patches/lib-terminal.patch) 保留可编辑的多行粘贴确认。Windows 上首次拉取时应使用 LF，避免补丁上下文不匹配。
 - 增删 `.cppm` 模块导入后若遇到 P1689 模块图分歧报错，仅针对性执行 `mcpp clean` 后重建，不清理全局 `~/.mcpp` 缓存。
 
 ## 最小验证选择
@@ -28,9 +29,8 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 | SSH 传输 / 会话模型 | `mcpp build && mcpp test ssh && mcpp test workspace` |
 | UI 界面 / 文案 / 样式 | `mcpp build && mcpp test` 并核对 `hcg` / `Use` 守卫；交互改动需实窗启动 `mcpp run` 验证 |
 | 依赖 / `build.mcpp` / 平台入口 | `mcpp build && mcpp test` 及 `mcpp run --print-launch --message-format json` |
+| Windows 安装器 | `python -m unittest discover -s tests -p 'test_*.py'` 并按 [发布技能](../paniterm-release/SKILL.md) 在 Windows 独立打包验证 |
 
 - `tests/` 使用 `mcpplibs.mtest` 的 `UTest`，不写独立 `main()`。[界面交互测试](../../tests/test_theme.cpp) 使用 `huxerui.testing` 的 `UiTest`，由 `[dev-dependencies]` 开启 `testing`。两处 SDK 版本和补丁列表须同步，避免引入未打补丁的第二份 SDK。
 - 规范守卫：
-  - `rg -n "^#" src/ui/ src/session/*.cppm src/ssh/*.cppm src/transport/*.cppm src/cli/*.cppm`
-  - `rg -n "Use" build.mcpp src/session/ src/ssh/ src/transport/ src/cli/*.cpp src/cli/cli.cppm`
-  - 检查 `src/`、`tests/` 单文件均 ≤ 1,000 行。
+  - 按 [AGENTS.md](../../AGENTS.md) 检查预处理指令、`Use` 子串和单文件行数，覆盖 `platform/windows/package/`。

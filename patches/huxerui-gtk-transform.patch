@@ -21,3 +21,13 @@ diff --git a/platform/linux/linux_renderer.cpp b/platform/linux/linux_renderer.c
 +
    graphene_matrix_t matrix;
    graphene_matrix_init_from_2d(
+@@ -3128,3 +3141,8 @@
+     const graphene_rect_t cairo_bounds = GrapheneRect(batch.bounds);
+-    cairo_t* context = gtk_snapshot_append_cairo(snapshot_, &cairo_bounds);
++    // GTK 4.16 的 gtk_snapshot_append_cairo 会把平移量也缩放，导致图标落在裁剪区外。
++    // 在局部坐标绘制，由 GSK 对完整节点应用一次变换。
++    GskRenderNode* node = gsk_cairo_node_new(&cairo_bounds);
++    gtk_snapshot_append_node(snapshot_, node);
++    cairo_t* context = gsk_cairo_node_get_draw_context(node);
++    gsk_render_node_unref(node);
+     CairoCommandPainter painter(impl_, context);

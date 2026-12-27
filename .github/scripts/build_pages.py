@@ -109,7 +109,7 @@ def render_site(repository: str, base_url: str, releases, output: Path, fingerpr
     shutil.copy2(source / "website/style.css", output / "style.css")
     shutil.copy2(source / "website/paniterm.asc", output / "paniterm.asc")
     shutil.copy2(source / "assets/paniterm.svg", output / "icon.svg")
-    shutil.copy2(source / "assets/app.ico", output / "favicon.ico")
+    shutil.copy2(source / "platform/windows/app.ico", output / "favicon.ico")
     shutil.copy2(source / "resources/images/app_icon@2x.png", output / "icon-256.png")
     shutil.copy2(source / "LICENSE", output / "LICENSE")
     shutil.copy2(source / "NOTICE", output / "NOTICE")
