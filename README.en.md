@@ -27,7 +27,7 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 
 ## Stack
 
-- Build & dependencies: [mcpp](https://github.com/mcpp-community/mcpp) (modular C++23 build graph)
+- Build & dependencies (CI uses 2026.12.13.2): [mcpp](https://github.com/mcpp-community/mcpp) (modular C++23 build graph)
 - The UI uses the built-in Huxer Design theme from `huxerui.huxerui` (`0.9.7`). It can follow the system theme or stay in light or dark mode. A [segmented button patch](patches/huxerui-segment-motion.patch) lets the indicator move from its current position toward the latest selection when you switch quickly.
 - A [text cursor patch](patches/huxerui-text-cursor.patch) shows the I-beam pointer when hovering over editable text fields.
 - Linux builds include a [GTK compatibility patch](patches/huxerui-gtk-transform.patch) for SVG icons and scrolling content with the Cairo renderer.

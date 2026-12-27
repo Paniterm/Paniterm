@@ -7,6 +7,7 @@
 - **处理**：在 [mcpp.toml](../mcpp.toml) 的 Linux workspace 显式声明 `xim:glib` 与 `xim:fontconfig`，并在 [build.mcpp](../build.mcpp) 通过 `link_linux_xpkg_closure()` 追加 `-L` 与 `-Wl,-rpath`。
 
 ## 2. `huxerui.huxerui` 补丁变体冲突与 macOS `mcpp test`
+- `mcpplibs.openkal` 0.27.5 要求 mcpp ≥ 2026.12.13.1。桌面 CI 和发布构建统一使用 2026.12.13.2。
 - HuxerUI 0.9.7 从 `[package.metadata.huxerui]` 读取 `resources`，已自行限制资源目录监听范围。应用和打包分支均调用无参 `huxerui::rules::configure()`。
 - HuxerUI 0.9.7 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
 - HuxerUI 0.9.7 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
