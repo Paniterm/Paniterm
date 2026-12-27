@@ -42,19 +42,24 @@ View StagePill(StringVariant label, bool is_error, const ThemeSpec& theme) {
       );
 }
 
-View InstallerHeader(StringVariant stage, bool is_error, const ThemeSpec& theme) {
-  return Row {
+View InstallerTitleBar(StringVariant stage, bool is_error, const ThemeSpec& theme) {
+  return WindowTitleBar {
     Image(installer::images::app_icon)
         .Fit(ImageFit::Contain)
-        .With(Frame{.width = 46.0F, .height = 46.0F}, Semantics{.hidden = true}),
-    Column {
-      Text("Paniterm")
-          .Style(TextStyle{Font::System(20.0F).WithWeight(FontWeight::SemiBold), theme.colors.on_surface}),
-      Text("v" PANITERM_SETUP_VERSION "  ·  Windows x64")
-          .Style(TextStyle{Font::Monospace(12.0F), theme.colors.on_surface_variant}),
-    }.With(Spacing(2.0F), CrossAlign(CrossAxisAlignment::Start), Grow()),
+        .With(Frame{.width = 20.0F, .height = 20.0F}, Semantics{.hidden = true}),
+    Text("Paniterm")
+        .Style(TextStyle{Font::System(13.0F).WithWeight(FontWeight::SemiBold), theme.colors.on_surface}),
+    Row{}.With(Frame{.width = 1.0F, .height = 16.0F}, Background(theme.colors.outline)),
+    Text("v" PANITERM_SETUP_VERSION " · Windows x64")
+        .Style(TextStyle{Font::Monospace(12.0F), theme.colors.on_surface_variant}),
+    Spacer().With(Grow()),
     StagePill(std::move(stage), is_error, theme),
-  }.With(Spacing(14.0F), CrossAlign(CrossAxisAlignment::Center));
+  }.With(
+      Padding(EdgeInsets::Symmetric(12.0F, 0.0F)),
+      Spacing(8.0F),
+      CrossAlign(CrossAxisAlignment::Center),
+      Background(theme.colors.surface)
+  );
 }
 
 View CompletionMark(const ThemeSpec& theme) {
@@ -407,9 +412,7 @@ View InstallerContent() {
   panel.insert(panel.end(), std::make_move_iterator(details.begin()), std::make_move_iterator(details.end()));
 
   std::vector<View> content{
-      InstallerHeader(std::move(eyebrow), is_error_stage, theme).With(
-          Padding(EdgeInsets::Symmetric(28.0F, 18.0F)),
-          Background(theme.colors.surface_container_low)),
+      InstallerTitleBar(std::move(eyebrow), is_error_stage, theme),
       Divider(),
       Column(std::move(panel)).With(
           Padding(EdgeInsets::Symmetric(28.0F, 20.0F)),
@@ -465,8 +468,11 @@ const Application application{
     {
         .window = {
             .title = "Paniterm",
-            .initial_size = {640.0F, 440.0F},
-            .minimum_size = Size{600.0F, 420.0F},
+            .initial_size = {640.0F, 400.0F},
+            .minimum_size = Size{600.0F, 380.0F},
+            .content_mode = WindowContentMode::EdgeToEdge,
+            .chrome_mode = WindowChromeMode::Custom,
+            .title_bar_height = 40.0F,
         },
         .show_debug_overlay = false,
         .window_hooks = {InstallInstallerSession},
