@@ -31,7 +31,7 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 - 优先使用 SDK 控件。跨页面的图标按钮、紧凑操作和图文下拉框复用 `ui_kit.cppm` 的 `IconActionButton`、`CompactToolButton`、`DropdownSelect`，分别由 `IconButton`、`Chip`、`Select` 处理交互。数字步进使用 `SpinBox`。
 - 图标放在 `resources/images/`，使用 `app::images` 的资源标识。装饰图标用 `GlyphIcon`，交互控件提供本地化标签。
 - 表单和标签栏通过 `ScrollPane` 使用单轴 `ScrollView`。SFTP 文件区使用 `VirtualList`，行键取完整路径。用 `MultiTapGesture` 识别双击，保留单击选择和组合键多选。
-- 使用 [主题测试](../../tests/test_theme.cpp) 的可控时钟验证切页中途重绘、导航整行悬停和文件夹打开，图标与字符串从测试程序旁的 `paniterm.resources` 加载。
+- 使用 [主题测试](../../tests/test_theme.cpp) 的可控时钟验证切页中途重绘、导航整行悬停和文件夹打开。测试程序旁的资源目录在 macOS 上为 `HuxerUI`，在 Windows 和 Linux 上为 `paniterm.resources`。
 - 主窗口标题栏的会话标签使用 `TitleBarTabs`。滚动内容行要填满视口并标记 `WindowDragRegion`，确保打开会话后空白仍可拖动和双击。
 - 分段选择统一调用 [SegmentedBar](../../src/ui/segmented_bar.cppm)，传入文字或图文选项、选中下标与回调。组件在本地为 SDK `SegmentedButton` 统一字重和滑动曲线，换向时两侧边缘都应朝新目标移动。
 - 搜索框通过 `TextField::LeadingIcon` 添加资源图标。让控件按主题计算高度，避免外层固定高度裁剪文字。

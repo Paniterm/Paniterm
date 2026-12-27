@@ -14,7 +14,7 @@
 - HuxerUI 0.9.7 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
 - HuxerUI 0.9.7 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。[GTK 4.16 的 Cairo 快照](https://github.com/GNOME/gtk/blob/4.16.13/gtk/gtksnapshot.c#L2320-L2344) 还会缩放平移量，导致首页 SVG 图标移出裁剪区域。补丁让 Cairo 在节点的局部坐标系中绘制，再由 GSK 应用变换。
 - [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，[资源构建补丁](../patches/huxerui-resources.patch) 此时通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
-- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，保留资源编译与部署。[build.mcpp](../build.mcpp) 直接传入原始构建图。
+- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，资源部署在 `bin/HuxerUI/`。Windows 和 Linux 使用 `bin/paniterm.resources/`。[界面测试](../tests/test_theme.cpp) 根据平台从测试程序旁加载资源。
 - SDK 构建规则依赖 `mcpp.plugins 0.26.1`。根包将其统一覆盖为 `0.31.0`，否则构建程序会同时加载两版 `mcpp.dist.appimage`。
 - Windows 上用临时 `USERPROFILE` 隔离启动时，需在临时目录内创建 `AppData\Local`。SDK 通过 `SHGetKnownFolderPath` 查询该目录，仅设置 `LOCALAPPDATA` 会导致启动时报 `could not resolve Local App Data`。
 - Windows 旧版安装包和 HuxerUI 模板生成的 Burn 升级标识不同。[Bundle.wxs.in](../platform/windows/package/Bundle.wxs.in) 沿用 v0.2.7 的 `UpgradeCode`，MSI 仍由应用 ID 加 `.msi` 派生。更新模板时用 [分发测试](../tests/test_distribution.py) 核对两者。

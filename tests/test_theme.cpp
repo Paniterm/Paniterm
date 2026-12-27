@@ -70,7 +70,9 @@ public:
     }
 
 private:
-    const hui::File folder_{(mcpplibs::os::env::image().value().parent_path() / "paniterm.resources").u8string()};
+    // huxerui.rules 在 macOS 的测试程序旁直接部署 HuxerUI 目录
+    const hui::File folder_{(mcpplibs::os::env::image().value().parent_path() /
+        (mcpplibs::os::is_macos ? "HuxerUI" : "paniterm.resources")).u8string()};
 };
 
 // 用可控时钟驱动真实的 SDK 控件，使测试不依赖系统刷新率和本机字体
