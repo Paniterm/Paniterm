@@ -11,6 +11,7 @@
 
 | 路径 / 模块 | 职责 |
 | --- | --- |
+| [run.sh](../run.sh) / [run.ps1](../run.ps1) | 从本机的 `target/<triple>/<fingerprint>/bin` 选择最新的 Paniterm，macOS 优先使用应用包内的程序 |
 | [src/ssh/session.cppm](../src/ssh/session.cppm)（`paniterm.ssh`） | SSH/SFTP/Jump/Tunnel 公共模型、`SftpClient` 与 `SshTunnelManager`（`-L`/`-D`）、密钥与 `known_hosts` 管理 API、`ConnectSshAsync`（支持纯 SFTP 模式） |
 | [src/ssh/state.cppm](../src/ssh/state.cppm)（`paniterm.ssh.state`） | 单会话单线程 `SshConnectionState`（终端/SFTP/跳板与端口转发隧道统一调度与不透明 libssh2 句柄） |
 | [src/ssh/libssh2_connect.cpp](../src/ssh/libssh2_connect.cpp) / [libssh2_jump.cpp](../src/ssh/libssh2_jump.cpp) / [libssh2_terminal.cpp](../src/ssh/libssh2_terminal.cpp) / [libssh2_sftp.cpp](../src/ssh/libssh2_sftp.cpp) / [libssh2_tunnel.cpp](../src/ssh/libssh2_tunnel.cpp) / [tunnel_codec.cpp](../src/ssh/tunnel_codec.cpp) / [libssh2_keys.cpp](../src/ssh/libssh2_keys.cpp) | `asio` + `libssh2` 非阻塞握手/`direct-tcpip` 跳板与 `-L`/`-D` SOCKS5 隧道/`known_hosts`/认证、`TerminalBackend`、SFTP 传输、`mbedtls` ECDSA P-256 密钥生成 |
@@ -25,7 +26,9 @@
 | [src/ui/home_manager.cppm](../src/ui/home_manager.cppm) / [home_views.cppm](../src/ui/home_views.cppm) / [segmented_bar.cppm](../src/ui/segmented_bar.cppm) | 主页主机列表与搜索。已保存、最近连接和系统 SSH 共用按内容定高的 `HomeHostCardItem`。`HomeScopeBar` 将主机计数加入标签。所有窗口和表单通过 `SegmentedBar` 向 SDK 传入文字或图文选项，统一应用局部动效 |
 | [src/ui/tool_windows.cppm](../src/ui/tool_windows.cppm)（`paniterm.ui.windows`） | 单实例非模态独立工具窗口注册与激活管理（`ToolWindowRegistry` / `ToolWindowRoot`） |
 | [src/ui/tab_bar.cppm](../src/ui/tab_bar.cppm)（`paniterm.ui.tabs`） | `UnifiedTabStrip` 承载主页、快速切换与会话标签，`TitleBarTabs` 在横向滚动区内将空白交给系统处理拖动和双击。标签保留切换、关闭与右键菜单 |
-| [src/ui/sftp_panel.cppm](../src/ui/sftp_panel.cppm)（`paniterm.ui.sftp`） | SFTP 目录浏览、文件选择器上传/下载、拖拽上传、取消与进度队列（支持侧栏 `EndDrawer` 与全屏 SFTP 标签模式） |
+| [session_workspace.cppm](../src/ui/session_workspace.cppm) / [session_sidebar.cppm](../src/ui/session_sidebar.cppm) | SSH 使用横向三栏与稳定的终端节点，左右分别是文件和概览。中小视口用互斥抽屉，纯 SFTP 保留独立文件视图 |
+| [session_monitor.cppm](../src/ui/session_monitor.cppm) / [remote_metrics.cppm](../src/ssh/remote_metrics.cppm) | 仅当前 SSH 概览通过已有控制器的 exec 通道轮询 Linux 指标。CPU 与网速由两次采样计算，网络使用远端开机时间差，失败时停止并提供重试 |
+| [src/ui/sftp_panel.cppm](../src/ui/sftp_panel.cppm)（`paniterm.ui.sftp`） | SFTP 目录浏览、文件选择器上传/下载、拖拽上传、取消与进度队列（左侧[文件树](../src/ui/sftp_tree.cppm)按路径按需加载分支，独立 SFTP 标签使用详细表格，[目录和重命名弹窗](../src/ui/sftp_dialogs.cppm)共用） |
 | [src/ui/keys_dialog.cppm](../src/ui/keys_dialog.cppm)（`paniterm.ui.keys`） | SSH 密钥与 `known_hosts` 管理。默认风格使用模态弹窗，Fluent 在主页内管理并通过单独弹窗选用私钥 |
 | [src/ui/tunnel_dialog.cppm](../src/ui/tunnel_dialog.cppm)（`paniterm.ui.tunnel_dialog`） | SSH 会话内端口转发管理（支持模态弹窗与单标签非模态独立窗口，`-L` 本地转发与 `-D` 动态 SOCKS5 启停与连接计数） |
 | [src/ui/connect_panel.cppm](../src/ui/connect_panel.cppm) / [session_dialog.cppm](../src/ui/session_dialog.cppm) / [session_launcher.cppm](../src/ui/session_launcher.cppm) | 左侧紧凑可拖拽会话列表（全协议筛选与分组、删除确认弹窗）、多协议新建/编辑模态弹窗与各类会话异步启动器（含本地终端注入 PATH 与 Console 内部兜底） |

@@ -17,6 +17,7 @@ resources = "resources"
 huxerui.huxerui    = { version = "0.9.7", override = true, patches = [
     "patches/huxerui-resources.patch",
     "patches/huxerui-gtk-transform.patch",
+    "patches/huxerui-gtk-corners.patch",
     "patches/huxerui-segment-motion.patch",
     "patches/huxerui-text-cursor.patch",
 ] }
@@ -34,6 +35,7 @@ mcpp.plugins = { version = "0.31.0", override = true, host-module = true, featur
 huxerui.huxerui    = { version = "0.9.7", features = ["testing"], patches = [
     "patches/huxerui-resources.patch",
     "patches/huxerui-gtk-transform.patch",
+    "patches/huxerui-gtk-corners.patch",
     "patches/huxerui-segment-motion.patch",
     "patches/huxerui-text-cursor.patch",
 ] }

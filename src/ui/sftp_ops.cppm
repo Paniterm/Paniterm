@@ -8,6 +8,7 @@ import paniterm.log;
 import paniterm.ssh;
 import paniterm.workspace;
 import paniterm.ui.icons;
+import paniterm.ui.sftp_tree;
 import paniterm.ui.kit;
 import paniterm.ui.palette;
 
@@ -30,11 +31,12 @@ export struct TransferItem {
     std::shared_ptr<std::atomic<bool>> cancel_flag;
 };
 
-// 按标签页常驻的 SFTP 视图状态，使收起/重开底部面板时保留当前目录、多选状态与传输队列
+// 按标签页常驻的 SFTP 视图状态，使收起/重开文件面板时保留当前目录、多选状态与传输队列
 export struct SftpBrowserStore {
     bool initialized = false;
     std::string current_path = ".";
     std::vector<pssh::SftpEntry> entries;
+    SftpTree tree;
     ps::SftpSelectionModel selection;
     bool loading = false;
     std::string error;
@@ -43,6 +45,11 @@ export struct SftpBrowserStore {
     std::vector<TransferItem> transfers;
     std::function<void()> on_notify;
     std::function<void(const std::string&)> on_path_sync;
+
+    void PruneTree() {
+        tree.Prune(entries);
+        if (!selection.selected.empty()) selection.PruneTo(tree.Rows(entries).selectable_paths);
+    }
 
     void Notify() const {
         if (on_notify) {
@@ -369,16 +376,45 @@ export std::string FormatRemoteMtime(std::uint64_t epoch_sec) {
     return std::format("{:%Y-%m-%d %H:%M}", tp);
 }
 
-export bool SftpNameMatchesFilter(std::string_view name, std::string_view query) {
-    if (query.empty()) {
-        return true;
+// 分支请求不改变地址栏、根目录的请求序号或其它目录的展开状态。
+void LoadSftpBranch(
+    const std::shared_ptr<pssh::SftpClient>& sftp,
+    const std::shared_ptr<SftpBrowserStore>& store,
+    const TaskScope& tasks,
+    std::string path) {
+    const auto ticket = ++store->tree.sequence;
+    store->tree.branches[path].pending = ticket;
+    store->Notify();
+    tasks.Launch([sftp, store, path = std::move(path), ticket]() -> Task<void> {
+        auto result = co_await sftp->ListDirAsync(path);
+        auto& tree = store->tree;
+        const auto it = tree.branches.find(path);
+        if (it == tree.branches.end() || it->second.pending != ticket) co_return;
+        if (result.Succeeded()) {
+            it->second.entries = std::move(result).Value();
+            it->second.pending = 0;
+        } else {
+            tree.Collapse(path);
+            store->error = path + ": " + SafeErrorText(result.Error().message);
+        }
+        store->PruneTree();
+        store->Notify();
+    });
+}
+
+export void ToggleSftpBranch(
+    const std::shared_ptr<pssh::SftpClient>& sftp,
+    const std::shared_ptr<SftpBrowserStore>& store,
+    const TaskScope& tasks,
+    const std::string& path) {
+    store->error.clear();
+    if (store->tree.branches.contains(path)) {
+        store->tree.Collapse(path);
+        store->PruneTree();
+        store->Notify();
+    } else {
+        LoadSftpBranch(sftp, store, tasks, path);
     }
-    const auto low = [](unsigned char c) noexcept {
-        return (c >= 'A' && c <= 'Z') ? static_cast<unsigned char>(c + ('a' - 'A')) : c;
-    };
-    return std::search(name.begin(), name.end(), query.begin(), query.end(), [&](char a, char b) {
-               return low(static_cast<unsigned char>(a)) == low(static_cast<unsigned char>(b));
-           }) != name.end();
 }
 
 // 刷新或切换远端目录：跨目录跳转时清空选中集，同目录原地刷新时剔除已不存在的陈旧选中项
@@ -386,7 +422,8 @@ export void RefreshRemoteDir(
     const std::shared_ptr<pssh::SftpClient>& sftp,
     const std::shared_ptr<SftpBrowserStore>& store,
     const TaskScope& tasks,
-    std::string target_path) {
+    std::string target_path,
+    bool reload_branches = false) {
     if (!sftp || !store) {
         return;
     }
@@ -399,7 +436,7 @@ export void RefreshRemoteDir(
     store->error.clear();
     store->Notify();
 
-    tasks.Launch([sftp, store, gen, target_path = std::move(target_path)]() mutable -> Task<void> {
+    tasks.Launch([sftp, store, gen, tasks, reload_branches, target_path = std::move(target_path)]() mutable -> Task<void> {
         std::string resolved = target_path;
         if (resolved.empty() || resolved == ".") {
             auto real_res = co_await sftp->RealPathAsync(".");
@@ -426,18 +463,32 @@ export void RefreshRemoteDir(
         store->current_path = resolved;
         store->entries = std::move(list_res).Value();
         if (changed_dir) {
+            store->tree.branches.clear();
             store->selection.Clear();
         } else {
-            std::vector<std::string> alive_paths;
-            alive_paths.reserve(store->entries.size());
-            for (const auto& entry : store->entries) {
-                alive_paths.push_back(entry.full_path);
+            store->PruneTree();
+            if (reload_branches) {
+                std::vector<std::string> expanded;
+                for (const auto& [path, _] : store->tree.branches) expanded.push_back(path);
+                for (const auto& path : expanded) LoadSftpBranch(sftp, store, tasks, path);
             }
-            store->selection.PruneTo(alive_paths);
         }
         store->SyncPathInput(resolved);
         store->Notify();
     });
+}
+
+// 文件操作完成时只更新仍然可见的目标目录，不能把用户带回之前的目录。
+export void RefreshSftpParent(
+    const std::shared_ptr<pssh::SftpClient>& sftp,
+    const std::shared_ptr<SftpBrowserStore>& store,
+    const TaskScope& tasks,
+    const std::string& path) {
+    if (path == store->current_path) {
+        RefreshRemoteDir(sftp, store, tasks, path);
+    } else if (store->tree.branches.contains(path)) {
+        LoadSftpBranch(sftp, store, tasks, path);
+    }
 }
 
 export void StartUploadFiles(
@@ -446,11 +497,12 @@ export void StartUploadFiles(
     const TaskScope& app_tasks,
     const WindowHandle& window,
     const ToastHandle& toast,
-    std::vector<FileReference> files) {
+    std::vector<FileReference> files,
+    std::string remote_dir = {}) {
     if (!sftp || !store || files.empty()) {
         return;
     }
-    const std::string remote_dir = store->current_path;
+    if (remote_dir.empty()) remote_dir = store->current_path;
     for (const auto& file_ref : files) {
         if (file_ref.Type() != FileType::File) {
             continue;
@@ -476,7 +528,7 @@ export void StartUploadFiles(
 
         const std::string remote_path = pssh::JoinRemotePath(remote_dir, name);
         plog::LogInfo("sftp", "Uploading " + name + " -> " + remote_path);
-        app_tasks.Launch([sftp, store, window, toast, file_ref, remote_path, remote_dir, name, tid, cancel_flag]() -> Task<void> {
+        app_tasks.Launch([sftp, store, app_tasks, window, toast, file_ref, remote_path, remote_dir, name, tid, cancel_flag]() -> Task<void> {
             auto res = co_await sftp->UploadFileAsync(
                 file_ref,
                 remote_path,
@@ -521,14 +573,7 @@ export void StartUploadFiles(
             if (window.IsOpen()) {
                 toast.Show(StringVariant::Format(app::strings::toast_sftp_upload_done, name));
             }
-            if (store->current_path == remote_dir) {
-                const std::uint64_t gen = ++store->request_gen;
-                auto list_res = co_await sftp->ListDirAsync(remote_dir);
-                if (list_res.Succeeded() && store->request_gen == gen && store->current_path == remote_dir) {
-                    store->entries = std::move(list_res).Value();
-                    store->Notify();
-                }
-            }
+            RefreshSftpParent(sftp, store, app_tasks, remote_dir);
         });
     }
 }
@@ -669,6 +714,8 @@ export void StartDownloadEntries(
     if (!sftp || !store || entries.empty()) {
         return;
     }
+    RemoveNestedTargets(entries);
+    DistinguishDownloadNames(entries);
     if (entries.size() == 1 && entries.front().kind != pssh::SftpEntryKind::Directory) {
         StartDownloadEntry(sftp, store, picker, application, app_tasks, window, toast, std::move(entries.front()));
         return;
@@ -772,7 +819,7 @@ export void PromptDeleteEntries(
     if (!sftp || !store || entries.empty()) {
         return;
     }
-    const std::string current_dir = store->current_path;
+    RemoveNestedTargets(entries);
     StringVariant title = app::strings::confirm_delete_remote_title;
     StringVariant body;
     if (entries.size() == 1) {
@@ -802,8 +849,8 @@ export void PromptDeleteEntries(
         std::move(body),
         app::strings::action_delete,
         app::strings::action_cancel,
-        [sftp, store, tasks, toast, entries = std::move(entries), current_dir]() mutable {
-            tasks.Launch([sftp, store, tasks, toast, entries = std::move(entries), current_dir]() -> Task<void> {
+        [sftp, store, tasks, toast, entries = std::move(entries)]() mutable {
+            tasks.Launch([sftp, store, tasks, toast, entries = std::move(entries)]() -> Task<void> {
                 std::size_t deleted = 0;
                 std::string first_error;
                 for (const auto& entry : entries) {
@@ -831,9 +878,9 @@ export void PromptDeleteEntries(
                     toast.Show(StringVariant::Format(app::strings::toast_sftp_deleted_multi_fmt, deleted));
                 }
 
-                if (store->current_path == current_dir) {
-                    RefreshRemoteDir(sftp, store, tasks, current_dir);
-                }
+                std::unordered_set<std::string> parents;
+                for (const auto& entry : entries) parents.insert(pssh::ParentRemotePath(entry.full_path));
+                for (const auto& path : parents) RefreshSftpParent(sftp, store, tasks, path);
             });
         },
         true);

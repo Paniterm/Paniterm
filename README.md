@@ -14,6 +14,12 @@
 
 Fluent UI 在左侧导航中提供主机、最近连接、系统 SSH、密钥管理和设置。按 `Ctrl+F` 搜索主机，拖动导航栏右缘调整宽度，双击右缘恢复默认宽度。
 
+SSH 会话默认在左侧显示 SFTP 文件，中间显示终端，右侧显示系统监控和连接信息。拖动分隔线调整宽度，点击工具栏两端的文件夹或脉冲图标收起侧栏。窄窗口使用抽屉。按 `Ctrl+Shift+E` 切换文件树。
+
+单击文件夹或左侧箭头可原地展开和收起，搜索会保留匹配项的上级目录。地址栏显示树的根目录，输入路径回车可跳转，点击 ↑ 可返回上一级。右键文件夹可在其中新建目录或上传文件。独立 SFTP 标签仍使用详细表格。
+
+右侧概览可见时，Paniterm 复用 SSH 连接约每 3 秒读取一次 Linux 的 `/proc` 和 `df` 数据，显示 CPU、内存、根分区和非回环网络速率。远端需允许 SSH 执行命令并提供 `awk`。收起面板或离开概览会暂停采样。
+
 ## 命名由来
 
 **Paniterm** = **Pani**cle + **Term**inal：
@@ -38,7 +44,7 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 - 构建与依赖管理（CI 使用 2026.12.13.2）：[mcpp](https://github.com/mcpp-community/mcpp)（纯 C++23 Modules 构建图）
 - 界面采用 `huxerui.huxerui`（`0.9.7`）自带的 Huxer Design，支持浅色、深色和跟随系统。分段选择器使用[换向补丁](patches/huxerui-segment-motion.patch)，连续切换时从当前位置滑向最新选择。
 - [文本指针补丁](patches/huxerui-text-cursor.patch) 让鼠标悬停在可编辑输入框时显示 I 形指针。
-- Linux 构建自动应用 [GTK 兼容补丁](patches/huxerui-gtk-transform.patch)，用于 Cairo 渲染器下的 SVG 图标和滚动内容。
+- Linux 构建自动应用 [GTK 兼容补丁](patches/huxerui-gtk-transform.patch)，用于 Cairo 渲染器下的 SVG 图标和滚动内容。[窗口圆角补丁](patches/huxerui-gtk-corners.patch) 在支持合成的桌面上为主窗口添加圆角，去除 Breeze 在四角留下的矩形阴影。
 - 终端与设备通信使用 `huxerui.terminal`（`0.1.1`）和 `huxerui.deviceio`（`0.1.0`），Git 提交由 [mcpp.lock](mcpp.lock) 锁定。
 - SSH 协议栈：`compat.libssh2`（`1.11.1`，内置 `compat.mbedtls` 图内源码编译）+ `chriskohlhoff.asio`
 
@@ -54,6 +60,8 @@ mcpp run
 # 运行单元测试
 mcpp test
 ```
+
+只想打开最近编译的程序时，Linux 和 macOS 运行 [`./run.sh`](run.sh)，Windows PowerShell 运行 [`.\run.ps1`](run.ps1)。脚本按可执行文件的修改时间选择当前平台的最新构建，跳过测试程序和打包副本，不触发编译。可追加 `--version` 查看版本，或用 `--allow-multiple` 另开实例。
 
 `mcpp test` 会自动启用 `huxerui.testing`，在无头窗口中验证导航动效和 SFTP 文件夹操作，使用内存目录，无需连接 SSH 服务器。
 

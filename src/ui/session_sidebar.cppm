@@ -16,6 +16,7 @@ import paniterm.ui.fluent_motion;
 import paniterm.ui.kit;
 import paniterm.ui.segmented_bar;
 import paniterm.ui.palette;
+import paniterm.ui.session_monitor;
 
 using namespace huxerui;
 namespace ht = huxerui::terminal;
@@ -60,26 +61,6 @@ View InfoKvRow(StringResource key, View value_view) {
             .With(Frame{.width = pal.fluent ? 64.0F : 66.0F}),
         std::move(val).With(Grow(1.0F)),
     }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center));
-}
-
-[[huxerui::composable]]
-View ReservedMetricRow(StringResource label) {
-    const ThemeSpec& theme = UseTheme();
-    const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
-    const auto& pal = UseEnvironment<PanitermPalette>();
-    return Column {
-        Row {
-            Text(label)
-                .Style({fonts.Ui(11.5F), theme.colors.on_surface_variant})
-                .With(Grow(1.0F)),
-            Text("—")
-                .Style({fonts.Mono(11.5F), pal.text_muted}),
-        }.With(CrossAlign(CrossAxisAlignment::Center)),
-        Row {}.With(
-            Frame{.height = 4.0F},
-            CornerRadius(2.0F),
-            Background(pal.border_subtle)),
-    }.With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 ImageResource SessionGlyph(ps::SessionKind kind) noexcept {
@@ -295,38 +276,11 @@ export View SessionSidebar(
             Background(colors.surface_container),
             Border{pal.border_subtle, 1.0F});
 
-        // 卡片 2：系统面板（按用户要求作为预留区域，仅渲染结构占位，不发起远端采样）
-        View sys_reserved_card = Column {
-            Row {
-                GlyphIcon(app::images::icon_pulse, 14.0F, pal.text_muted),
-                Text(app::strings::session_sys_panel)
-                    .Style({fonts.Ui(12.0F).WithWeight(FontWeight::SemiBold), colors.on_surface})
-                    .LineLimit(1)
-                    .With(Grow(1.0F)),
-                ProtocolBadge(
-                    UseString(app::strings::session_sys_reserved),
-                    pal.text_muted,
-                    SidebarTabAlpha(colors.on_surface, 0.06F)),
-            }.With(Spacing(7.0F), CrossAlign(CrossAxisAlignment::Center)),
-            Divider(),
-            ReservedMetricRow(app::strings::session_sys_cpu),
-            ReservedMetricRow(app::strings::session_sys_mem),
-            ReservedMetricRow(app::strings::session_sys_disk),
-            ReservedMetricRow(app::strings::session_sys_net),
-            Text(app::strings::session_sys_reserved_hint)
-                .Style({fonts.Ui(11.0F), pal.text_muted})
-                .With(Padding(EdgeInsets{.top = 2.0F})),
-        }.With(
-            Padding(EdgeInsets::All(12.0F)),
-            Spacing(8.0F),
-            CrossAlign(CrossAxisAlignment::Stretch),
-            CornerRadius(pal.fluent ? 6.0F : 9.0F),
-            Background(colors.surface_container),
-            Border{pal.border_subtle, 1.0F});
-
         std::vector<View> cards;
+        if (active_tab.kind == ps::SessionKind::Ssh && active_tab.ssh_controller) {
+            cards.push_back(SessionMonitor(active_tab.ssh_controller));
+        }
         cards.push_back(std::move(conn_card));
-        cards.push_back(std::move(sys_reserved_card));
 
         if (active_tab.tunnels) {
             const auto active_tuns = active_tab.tunnels->ListActiveTunnels();

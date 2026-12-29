@@ -53,13 +53,18 @@
 - [mcpp.lock](../mcpp.lock) 锁定的上游提交已使用 `-DDEVICEIO_USB_BACKEND`，在引入 `libusb.h` 前定义 `NOMINMAX`，并为非 Android Linux 启用 `HAVE_CLOCK_GETTIME`，无需额外补丁。
 - 串口通过 `huxerui.deviceio` 模块的 `EnumerateAsync()` 按端口名称匹配 `SerialPortId`，再调用 `OpenAsync(SerialPortId, SerialSettings)`，不能直接打开 `/dev/pts/*` 路径。`SerialSettings` 仅支持 1 或 2 个停止位，不支持软硬件流控。串口 UI 与 `ValidateSerialConfig` 遵循相同限制。
 
-## 11. 带图标的下拉项需要根节点语义标签
+## 11. 图文下拉项的语义标签和宽度
 
 - HuxerUI 0.9.5 的 `Select` 按选项根节点读取语义标签。只有内部的 `Text` 带有文案时，图文行在首次测量就可能抛出 `Select item requires a non-empty semantic label on its root View`，例如进入设置页时显示的字体下拉框
 - [DropdownSelect](../src/ui/ui_kit.cppm) 同时在纯文字和图文选项的根节点设置 `Semantics{.label = option.label}`，并保留控件自身的 `Label`。修改选项模板后同时验证自动字体和已选字体
+
+- HuxerUI 0.9.7 的 `Select` 将触发框宽度作为弹层最小宽度，图文行内的 `Grow` 会让行测出整个窗口的可用宽度。保留图标的布局优先级，让文字按内容测宽，超长时单行省略。
 
 ## 12. 页面过渡与共享元素的适用范围
 
 - 在相同布局位置切换设置、密钥与会话页面时，匿名容器可能复用同一份 `UseSharedTransition` 状态。过渡期间两棵树并存，HuxerUI 会因重复挂载作用域而中止渲染
 - [Workspace](../src/ui/app.cppm) 为工作区、主页正文和各页面分配稳定且不同的 `Key`。共享过渡用于导航栏宽度变化。HUI 0.9.5 的 `SharedBounds` 在内容重绘或参与节点被裁剪时可能跳过配对或提前终止
 - Fluent 切页用 [PageMotion](../src/ui/fluent_motion.cppm) 记录正文在窗口中的范围，`UseSceneTransition` 将旧画面裁剪至该范围并在 195 ms 内淡出。新页面保持不透明，分段控件、导航和终端保持独立。验证时在动画中途刷新内容，检查旧画面的透明度仍在变化
+
+## 13. Breeze 下自绘窗口的四角
+- Breeze GTK 4 给 `window` 节点设置了矩形 `box-shadow`。只裁剪工作区会漏掉 GTK 背景、标题栏按钮和弹窗遮罩。[窗口圆角补丁](../patches/huxerui-gtk-corners.patch) 清除透明窗口的背景、边框和阴影，在 GTK 快照外层裁剪整个自绘窗口。最大化、全屏、贴边平铺或不支持合成时保留直角。

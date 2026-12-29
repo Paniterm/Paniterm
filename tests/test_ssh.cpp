@@ -16,6 +16,7 @@ import huxerui;
 import huxerui.terminal;
 import mcpplibs.mtest;
 import paniterm.ssh;
+import paniterm.ssh.metrics;
 import paniterm.ssh.state;
 
 using namespace mcpplibs::mtest;
@@ -773,3 +774,25 @@ UTest ssh_remote_sysinfo_parse_and_format{
         expect(!empty.uptime_seconds.has_value());
         expect(pssh::FormatUptimeSeconds(-10.0, true).empty());
     }};
+
+UTest ssh_remote_metrics{"SSH monitor computes interval rates and rejects unavailable or reset counters", [] {
+    const auto first = pssh::ParseRemoteSample(
+        "Welcome\r\nCPU 10 0 40 120 30 0 0 0\nNET 30.50 100 20\n");
+    const auto next = pssh::ParseRemoteSample(
+        "MEM 2048 512\nROOT 8192 4096\nCPU 20 0 55 180 45 0 0 0\nNET 32.50 900 120\n");
+    expect(first.has_value() && next.has_value());
+    if (!first || !next) return;
+    const auto initial = pssh::CalculateRemoteRates({}, *first);
+    expect(!initial.cpu_fraction && !initial.rx_per_second && !initial.tx_per_second);
+    const auto rates = pssh::CalculateRemoteRates(*first, *next);
+    expect(rates.cpu_fraction.value_or(-1) == 0.25);
+    expect(rates.rx_per_second.value_or(-1) == 400.0);
+    expect(rates.tx_per_second.value_or(-1) == 50.0);
+    expect(next->memory && next->memory->used_kib == 1536);
+    expect(next->disk && next->disk->used_kib == 4096);
+    const auto reset = pssh::CalculateRemoteRates(*next, *first);
+    expect(!reset.cpu_fraction && !reset.rx_per_second && !reset.tx_per_second);
+    expect(!pssh::ParseRemoteSample("MEM 10 11\nCPU bad\nNET 1 -1 0\nROOT 0 0\n"));
+    const auto partial = pssh::ParseRemoteSample("MEM 2048 0\nROOT 1 2\nNET 3 4 5 extra\n");
+    expect(partial && partial->memory && !partial->disk && !partial->net);
+}};

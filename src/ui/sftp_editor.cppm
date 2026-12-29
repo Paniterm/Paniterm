@@ -148,9 +148,7 @@ View SftpTextEditorDialogContent(
                 s.saved_baseline = next_baseline;
             });
             toast.Show(app::strings::toast_sftp_file_saved);
-            if (store && store->current_path == parent_dir) {
-                RefreshRemoteDir(sftp, store, app_tasks, parent_dir);
-            }
+            if (store) RefreshSftpParent(sftp, store, app_tasks, parent_dir);
         });
     };
 

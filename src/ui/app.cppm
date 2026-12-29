@@ -146,7 +146,8 @@ View Workspace(State<ps::AppSettings> settings_state) {
     const ViewHandle search_handle = UseViewHandle();
     const State<bool> on_home = UseState(true);
     const State<bool> home_form_open = UseState(pal.fluent ? viewport == ViewportClass::Expanded : !is_compact);
-    const State<bool> session_sidebar_open = UseState(!is_compact);
+    const State<bool> session_sidebar_open = UseState(true);
+    const auto session_drawer = UseState(pui::SessionDrawer::None);
     const State<std::vector<ps::SavedHost>> saved_hosts = UseState(std::vector<ps::SavedHost>{});
     const State<ps::SystemSshDiscovery> system_ssh = UseState(ps::SystemSshDiscovery{});
     const State<std::uint64_t> system_ssh_revision = UseState(std::uint64_t{0});
@@ -515,12 +516,17 @@ View Workspace(State<ps::AppSettings> settings_state) {
         },
         .on_new_shell = [on_open_local_shell] { on_open_local_shell({}); },
         .on_add_session = open_add_session_shortcut,
-        .on_toggle_sftp = [tabs] {
-            tabs.Update([](ps::WorkspaceTabs& w) {
-                if (auto* t = w.active ? w.Find(*w.active) : nullptr; t != nullptr && t->sftp) {
-                    t->sftp_open = !t->sftp_open;
-                }
-            });
+        .on_toggle_sftp = [tabs, session_drawer, viewport] {
+            const auto* tab = tabs.Get().ActiveTab();
+            if (!tab || !tab->sftp || tab->kind != ps::SessionKind::Ssh) return;
+            if (viewport != ViewportClass::Expanded) {
+                session_drawer = session_drawer.Get() == pui::SessionDrawer::Files
+                    ? pui::SessionDrawer::None : pui::SessionDrawer::Files;
+            } else {
+                tabs.Update([id = tab->id](ps::WorkspaceTabs& w) {
+                    if (auto* t = w.Find(id)) t->sftp_open = !t->sftp_open;
+                });
+            }
         },
         .on_open_keys = open_keys_dialog,
         .on_duplicate = [tabs, tasks, app_tasks, dialogs, toast, bump_tunnel_revision, settings_state, on_home](
@@ -560,6 +566,8 @@ View Workspace(State<ps::AppSettings> settings_state) {
     const ps::WorkspaceTabs& current_tabs = tabs;
     const ps::SessionTab* active = current_tabs.ActiveTab();
     const bool showing_home = on_home.Get() || active == nullptr;
+    Lifecycle([session_drawer] { session_drawer = pui::SessionDrawer::None; },
+              showing_home, current_tabs.active, viewport);
 
     auto show_local_menu_at = [popup, local_shells, on_open_local_shell, on_open_container_dialog,
                                on_open_serial_dialog, on_open_wsl_dialog, open_other_protocol_dialog](ViewHandle anchor) {
@@ -732,19 +740,11 @@ View Workspace(State<ps::AppSettings> settings_state) {
             latency_map.Get(),
             settings,
             session_sidebar_open,
+            session_drawer,
             pui::SessionWorkspaceCallbacks{
                 .on_open_tunnels = [open_tunnels_for, tab] { open_tunnels_for(tab); },
                 .on_tunnels_changed = bump_tunnel_revision,
-                .on_toggle_sftp = [tabs, id = tab.id] {
-                    tabs.Update([id](ps::WorkspaceTabs& w) {
-                        if (auto* t = w.Find(id)) t->sftp_open = !t->sftp_open;
-                    });
-                },
-                .on_close_sftp = [tabs, id = tab.id] {
-                    tabs.Update([id](ps::WorkspaceTabs& w) {
-                        if (auto* t = w.Find(id)) t->sftp_open = false;
-                    });
-                },
+                .on_toggle_sftp = tab_callbacks.on_toggle_sftp,
                 .on_reconnect = [tabs, tasks, app_tasks, dialogs, toast, bump_tunnel_revision,
                                  cleanup_removed_tab_id, id = tab.id] {
                     cleanup_removed_tab_id(id);

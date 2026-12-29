@@ -137,8 +137,9 @@ export View DropdownSelect(
                 return Text(option.label).LineLimit(1).With(Semantics{.label = option.label}).Key(option.key);
             }
             return Row {
-                GlyphIcon(*option.icon, 15.0F, option.icon_color.value_or(fallback)),
-                Text(option.label).LineLimit(1).With(Grow(1.0F)),
+                GlyphIcon(*option.icon, 15.0F, option.icon_color.value_or(fallback)).With(LayoutPriority(1.0F)),
+                // Select 用同一行测量弹层。让文字按内容取宽，避免 Grow 撑满整个窗口。
+                Text(option.label).LineLimit(1).Overflow(TextOverflow::Ellipsis).With(Frame{.max_width = 320.0F}),
             }.With(Spacing(spacing), CrossAlign(CrossAxisAlignment::Center), Semantics{.label = option.label})
              .Key(option.key);
         })

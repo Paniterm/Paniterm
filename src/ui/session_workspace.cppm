@@ -382,11 +382,12 @@ View TerminalCanvasView(
 
 } // namespace
 
+export enum class SessionDrawer { None, Files, Overview };
+
 export struct SessionWorkspaceCallbacks {
     std::function<void()> on_open_tunnels;
     std::function<void()> on_tunnels_changed;
     std::function<void()> on_toggle_sftp;
-    std::function<void()> on_close_sftp;
     std::function<void()> on_reconnect;
     std::function<void()> on_duplicate;
     std::function<void(ConnectRequest)> on_connect_host;
@@ -398,7 +399,15 @@ export struct SessionWorkspaceCallbacks {
     std::function<void(ps::PaneId)> on_close_pane;
 };
 
-// 会话工作区主体：左侧可折叠 264px 会话概览/端口转发/主机面板 + 右侧多终端子页签与垂直分割（终端 + 底部 SFTP） + 底部状态条
+// 保留各面板的尺寸，收起任一侧后 SplitChange 的下标会变化。
+struct SessionPaneSize {
+    Frame frame;
+    Grow grow;
+    bool operator==(const SessionPaneSize&) const = default;
+};
+
+enum class SessionColumn : std::size_t { Files, Terminal, Overview };
+
 [[huxerui::composable]]
 export View SessionWorkspaceView(
     const ps::SessionTab& tab,
@@ -407,25 +416,30 @@ export View SessionWorkspaceView(
     const LatencyMap& latency,
     const ps::AppSettings& settings,
     State<bool> session_sidebar_open,
+    State<SessionDrawer> drawer,
     SessionWorkspaceCallbacks callbacks) {
     const ThemeSpec& theme = UseTheme();
     const PanitermFonts& fonts = UseEnvironment<PanitermFonts>();
     const ColorScheme& colors = theme.colors;
     const auto& pal = UseEnvironment<PanitermPalette>();
-    const bool is_compact = UseViewportClass() == ViewportClass::Compact;
+    const auto viewport = UseViewportClass();
+    const bool is_compact = viewport == ViewportClass::Compact;
+    const bool docked = viewport == ViewportClass::Expanded;
+    const bool ssh = tab.kind == ps::SessionKind::Ssh;
+    const bool show_files = ssh && tab.sftp && (docked ? tab.sftp_open : drawer.Get() == SessionDrawer::Files);
+    const bool show_overview = docked ? session_sidebar_open.Get() : drawer.Get() == SessionDrawer::Overview;
+    auto toggle_overview = [session_sidebar_open, drawer, docked] {
+        if (docked) session_sidebar_open = !session_sidebar_open.Get();
+        else drawer = drawer.Get() == SessionDrawer::Overview ? SessionDrawer::None : SessionDrawer::Overview;
+    };
     const std::string tunnels_label_base = UseString(app::strings::action_tunnels);
 
     const PageMotion pane_motion{UseSceneTransition(), UseState(PageRegion{}).Get()};
-    const State<std::vector<Frame>> sess_h_frames = UseState(std::vector<Frame>{
-        {.width = pal.fluent ? 268.0F : 264.0F, .min_width = 212.0F, .max_width = 380.0F},
-        {.min_width = 320.0F},
+    const auto sizes = UseState(std::array<SessionPaneSize, 3>{
+        SessionPaneSize{Frame{.width = 292.0F, .min_width = 234.0F, .max_width = 520.0F}, Grow(0.0F)},
+        SessionPaneSize{Frame{.min_width = 320.0F}, Grow(1.0F)},
+        SessionPaneSize{Frame{.width = 284.0F, .min_width = 244.0F, .max_width = 400.0F}, Grow(0.0F)},
     });
-    const State<std::vector<Grow>> sess_h_grows = UseState(std::vector<Grow>{Grow(0.0F), Grow(1.0F)});
-    const State<std::vector<Frame>> sess_v_frames = UseState(std::vector<Frame>{
-        {.min_height = 180.0F},
-        {.height = pal.fluent ? 238.0F : 232.0F, .min_height = 140.0F, .max_height = 480.0F},
-    });
-    const State<std::vector<Grow>> sess_v_grows = UseState(std::vector<Grow>{Grow(1.0F), Grow(0.0F)});
 
     const bool is_sftp_only = tab.kind == ps::SessionKind::Sftp && tab.sftp != nullptr;
     const std::size_t active_tunnels = tab.tunnels ? tab.tunnels->ListActiveTunnels().size() : 0;
@@ -495,12 +509,13 @@ export View SessionWorkspaceView(
             .LineLimit(1).With(Grow(1.0F));
     }
     View sub_bar = Row {
-        IconActionButton(
-            app::images::icon_sidebar_toggle,
-            app::strings::session_toggle_sidebar,
-            [session_sidebar_open] { session_sidebar_open = !session_sidebar_open.Get(); },
-            IconButtonSize::Compact,
-            session_sidebar_open.Get()),
+        ssh
+            ? (tab.sftp && callbacks.on_toggle_sftp
+                ? IconActionButton(app::images::icon_sftp, app::strings::session_sftp_files,
+                      callbacks.on_toggle_sftp, IconButtonSize::Compact, show_files).Key("toggle_files")
+                : View{})
+            : IconActionButton(app::images::icon_sidebar_toggle, app::strings::session_toggle_sidebar,
+                  toggle_overview, IconButtonSize::Compact, show_overview),
         std::move(pane_strip),
         (!pal.fluent && can_add)
             ? CompactToolButton(
@@ -517,13 +532,6 @@ export View SessionWorkspaceView(
                   app::images::icon_network,
                   active_tunnels > 0)
             : View{},
-        (tab.sftp && !is_sftp_only && callbacks.on_toggle_sftp)
-            ? CompactToolButton(
-                  app::strings::session_sftp_files,
-                  callbacks.on_toggle_sftp,
-                  app::images::icon_sftp,
-                  tab.sftp_open)
-            : View{},
         (!is_compact && HasTabReconnectTarget(tab) && callbacks.on_reconnect)
             ? CompactToolButton(app::strings::tab_reconnect, callbacks.on_reconnect, app::images::icon_reconnect)
             : View{},
@@ -533,6 +541,9 @@ export View SessionWorkspaceView(
                   app::strings::tab_duplicate,
                   callbacks.on_duplicate,
                   IconButtonSize::Compact)
+            : View{},
+        ssh ? IconActionButton(app::images::icon_pulse, app::strings::session_sys_panel,
+                  toggle_overview, IconButtonSize::Compact, show_overview).Key("toggle_overview")
             : View{},
     }.With(
         Frame{.height = 38.0F},
@@ -554,8 +565,8 @@ export View SessionWorkspaceView(
             active_pane->revision,
             settings.terminal_font_size,
             settings.terminal_cursor_blink,
-            pal.fluent && session_sidebar_open.Get(),
-            pal.fluent && tab.sftp_open);
+            show_overview,
+            show_files);
     } else {
         const bool pane_failed = active_pane != nullptr && !active_pane->error.empty();
         const bool pane_connecting = active_pane != nullptr && active_pane->connecting;
@@ -608,93 +619,57 @@ export View SessionWorkspaceView(
                Background(pal.terminal_bg));
     }
 
-    View terminal_stage = Column {
-        std::move(sub_bar),
-        Divider(),
-        Column {
-            std::move(upper_content),
-        }.With(pane_motion.region, Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch), Background(pal.terminal_bg)),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
-
-    // 保持垂直 SplitLayout 树结构与 terminal_stage Key 稳定，避免开关底部宽表 SFTP 触发 TerminalSession 重复挂载
-    const std::vector<Frame> vf = sess_v_frames.Get();
-    const std::vector<Grow> vg = sess_v_grows.Get();
-    const bool show_bottom_sftp = !is_sftp_only && tab.sftp != nullptr && tab.sftp_open;
-    std::vector<View> v_panes;
-    if (show_bottom_sftp) {
-        v_panes.push_back(std::move(terminal_stage).With(vf[0], vg[0]).Key("terminal_stage"));
-        v_panes.push_back(
-            SftpPanel(tab.id, tab.sftp, tab.default_remote_dir, callbacks.on_close_sftp)
-                .With(vf[1], vg[1])
-                .Key("bottom_sftp"));
-    } else {
-        v_panes.push_back(std::move(terminal_stage).With(Frame{.min_height = 0.0F}, Grow(1.0F)).Key("terminal_stage"));
+    View terminal_stage = Column {std::move(upper_content)}
+        .With(pane_motion.region, CrossAlign(CrossAxisAlignment::Stretch), Background(pal.terminal_bg))
+        .Key("terminal_stage");
+    View files;
+    if (show_files) {
+        files = SftpPanel(tab.id, tab.sftp, tab.default_remote_dir, SftpLayout::Sidebar, callbacks.on_toggle_sftp)
+            .Key("session_files");
     }
-
-    View right_split = SplitLayout(std::move(v_panes))
-        .Orientation(Axis::Vertical)
-        .OnChanged([sess_v_frames, sess_v_grows, show_bottom_sftp](const std::vector<SplitChange>& changes) {
-            if (!show_bottom_sftp) return;
-            std::vector<Frame> nf = sess_v_frames.Get();
-            std::vector<Grow> ng = sess_v_grows.Get();
-            for (const auto& c : changes) {
-                if (c.index < nf.size()) {
-                    nf[c.index] = c.frame;
-                    ng[c.index] = c.grow;
-                }
-            }
-            sess_v_frames = std::move(nf);
-            sess_v_grows = std::move(ng);
-        })
-        .With(Grow(1.0F));
-
-    View left_session_panel = SessionSidebar(
-        tab,
-        saved_hosts,
-        all_tabs,
-        latency,
-        SessionSidebarCallbacks{
+    View overview;
+    if (show_overview) {
+        overview = SessionSidebar(tab, saved_hosts, all_tabs, latency, SessionSidebarCallbacks{
             .on_open_tunnels = callbacks.on_open_tunnels,
             .on_tunnels_changed = callbacks.on_tunnels_changed,
             .on_connect_host = callbacks.on_connect_host,
             .on_activate_tab = callbacks.on_activate_tab,
             .on_refresh_latency = callbacks.on_refresh_latency,
             .on_refresh_sysinfo = callbacks.on_refresh_sysinfo,
-        });
-
-    View workspace_split;
-    const std::vector<Frame> hf = sess_h_frames.Get();
-    const std::vector<Grow> hg = sess_h_grows.Get();
-    std::vector<View> h_panes;
-    if (!is_compact && session_sidebar_open.Get()) {
-        h_panes.push_back(std::move(left_session_panel).With(hf[0], hg[0]).Key("session_sidebar"));
-        h_panes.push_back(std::move(right_split).With(hf[1], hg[1]).Key("session_right"));
-        workspace_split = SplitLayout(std::move(h_panes))
-            .OnChanged([sess_h_frames, sess_h_grows](const std::vector<SplitChange>& changes) {
-                std::vector<Frame> nf = sess_h_frames.Get();
-                std::vector<Grow> ng = sess_h_grows.Get();
-                for (const auto& c : changes) {
-                    if (c.index < nf.size()) {
-                        nf[c.index] = c.frame;
-                        ng[c.index] = c.grow;
-                    }
-                }
-                sess_h_frames = std::move(nf);
-                sess_h_grows = std::move(ng);
-            })
-            .With(Grow(1.0F));
-    } else if (!is_compact) {
-        h_panes.push_back(std::move(right_split).With(Frame{.min_width = 0.0F}, Grow(1.0F)).Key("session_right"));
-        workspace_split = SplitLayout(std::move(h_panes)).With(Grow(1.0F));
-    } else {
-        h_panes.push_back(std::move(right_split).With(Frame{.min_width = 0.0F}, Grow(1.0F)).Key("session_right"));
-        workspace_split = DrawerLayout(
-            SplitLayout(std::move(h_panes)).With(Grow(1.0F)),
-            StartDrawer(std::move(left_session_panel))
-                .Open(session_sidebar_open.Get())
-                .OnOpenChanged([session_sidebar_open](bool next) { session_sidebar_open = next; }))
-            .With(Grow(1.0F));
+        }).Key("session_sidebar");
     }
+
+    // 终端在所有宽度下都保留同一父节点和键，避免切换侧栏时重复挂载。
+    std::vector<View> panes;
+    std::vector<std::size_t> indices;
+    auto append = [&](SessionColumn column, View view) {
+        const auto index = static_cast<std::size_t>(column);
+        const auto& size = sizes.Get()[index];
+        panes.push_back(std::move(view).With(size.frame, size.grow));
+        indices.push_back(index);
+    };
+    if (docked && show_files) append(SessionColumn::Files, std::move(files));
+    if (docked && !ssh && show_overview) append(SessionColumn::Overview, std::move(overview));
+    append(SessionColumn::Terminal, std::move(terminal_stage));
+    if (docked && ssh && show_overview) append(SessionColumn::Overview, std::move(overview));
+    View split = SplitLayout(std::move(panes))
+        .OnChanged([sizes, indices](const std::vector<SplitChange>& changes) {
+            sizes.Update([&](auto& next) {
+                for (const auto& change : changes) {
+                    if (change.index < indices.size()) next[indices[change.index]] = {change.frame, change.grow};
+                }
+            });
+        }).With(Grow(1.0F));
+    auto dismiss = [drawer](bool open) {
+        if (!open) drawer = SessionDrawer::None;
+    };
+    View workspace_split = DrawerLayout(
+        std::move(split),
+        StartDrawer(docked ? View{} : (ssh ? std::move(files) : std::move(overview)))
+            .Open(!docked && (ssh ? show_files : show_overview)).OnOpenChanged(dismiss),
+        EndDrawer(!docked && ssh ? std::move(overview) : View{})
+            .Open(!docked && ssh && show_overview).OnOpenChanged(dismiss))
+        .With(Grow(1.0F));
 
     Color dot_col = pal.success;
     StringVariant status_txt = app::strings::status_ready;
@@ -740,6 +715,8 @@ export View SessionWorkspaceView(
         Background(pal.chrome_bg));
 
     return Column {
+        std::move(sub_bar),
+        Divider(),
         std::move(workspace_split),
         Divider(),
         std::move(status_bar),

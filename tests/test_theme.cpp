@@ -3,12 +3,16 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 import huxerui;
 import huxerui.testing;
+import app.resources;
 import huxerui.terminal;
 import paniterm.settings;
 import paniterm.ssh;
 import paniterm.workspace;
 import paniterm.ui.sftp;
+import paniterm.ui.connect_types;
+import paniterm.ui.session_workspace;
 import paniterm.ui.sftp_ops;
+import paniterm.ui.sftp_tree;
 import paniterm.ui.palette;
 import paniterm.ui.fluent_motion;
 import paniterm.ui.fluent_navigation;
@@ -161,6 +165,45 @@ UTest theme_defaults{"Light and dark windows use Huxer Design with the configure
         expect(palette.chrome_bg == theme.colors.surface);
         expect(palette.text_muted == theme.colors.on_surface_variant);
         expect(palette.accent_soft == theme.colors.primary_container);
+    }
+}};
+
+UTest dropdown_width{"Icon dropdown choices stay anchored to the field and remain selectable", [] {
+    for (const float width : {1340.0F, 420.0F}) {
+        hui::Application application([]() -> hui::View {
+            const bool wide = hui::UseWindow().ClientSize().width > 600.0F;
+            const auto selected = hui::UseState(std::size_t{0});
+            const auto settings = hui::UseState(ps::AppSettings{
+                .ui_style = wide ? ps::UiStyle::Huxer : ps::UiStyle::Fluent,
+                .theme = wide ? ps::ThemePreference::Dark : ps::ThemePreference::Light,
+                .ui_font_family = "Test UI",
+                .terminal_font_family = "Test Mono",
+            });
+            return ui::PanitermWindowTheme(settings, hui::Row {
+                hui::Spacer().With(hui::Grow{}),
+                ui::DropdownSelect({
+                    {.icon = app::images::icon_theme_system, .label = "Automatic", .key = "automatic"},
+                    {.icon = app::images::icon_theme_system, .label = "Noto Sans CJK SC", .key = "noto"},
+                }, selected.Get(), [selected](std::size_t index) { selected = index; }, app::strings::settings_ui_font_family)
+                    .With(hui::Frame{.width = 270.0F}).Key("font-picker"),
+            }.With(hui::Padding(hui::EdgeInsets::All(20.0F))));
+        }, {.show_debug_overlay = false});
+        ht::UiTest window(application, {.viewport = {width, 500.0F},
+                               .resource_provider = std::make_shared<TestResources>()});
+        window.Pump();
+        const ht::UiPointerOptions mouse{.device_kind = hui::PointerDeviceKind::Mouse};
+        auto picker = window.Find(ht::UiSelector::Key("font-picker"));
+        const auto field = picker.One().bounds;
+        picker.Tap(mouse);
+        window.Pump();
+        window.Pump(std::chrono::milliseconds(300));
+        auto option = window.Find(ht::UiSelector::Key("noto"));
+        const auto row = option.One().bounds;
+        expect(row.width > 0.0F && row.width <= field.width);
+        expect(row.x >= field.x && row.x + row.width <= field.x + field.width);
+        option.Tap(mouse);
+        window.Pump();
+        expect(picker.Find(ht::UiSelector::Key("noto")).Exists());
     }
 }};
 
@@ -484,6 +527,12 @@ public:
         if (path == "/") {
             entries.push_back({"docs", "/docs", ssh::SftpEntryKind::Directory});
             entries.push_back({"etc", "/etc", ssh::SftpEntryKind::Directory});
+        } else if (path == "/docs") {
+            entries.push_back({"guide", "/docs/guide", ssh::SftpEntryKind::Directory});
+        } else if (path == "/docs/guide") {
+            entries.push_back({"index.md", "/docs/guide/index.md", ssh::SftpEntryKind::File});
+        } else if (path == "/etc") {
+            entries.push_back({"app.conf", "/etc/app.conf", ssh::SftpEntryKind::File});
         }
         co_return Result<std::vector<ssh::SftpEntry>>::Success(std::move(entries));
     }
@@ -523,6 +572,158 @@ public:
 
     std::vector<std::string> requests;
 };
+
+class MonitorConnection final : public ssh::SshSessionController {
+    template<class T>
+    using Result = hui::terminal::TerminalResult<T>;
+
+public:
+    int requests = 0;
+
+    hui::Task<Result<ssh::SshExecResult>> ExecCommandAsync(std::string, int) override {
+        ++requests;
+        co_return Result<ssh::SshExecResult>::Success({
+            .exit_code = 0, .stdout_text = "CPU 10 0 5 50 0 0 0 0\nMEM 2048 512\nROOT 8192 4096\n"});
+    }
+    bool IsSessionAlive() const noexcept override { return true; }
+    hui::Task<Result<std::unique_ptr<hui::terminal::TerminalBackend>>> OpenTerminalAsync(
+        hui::terminal::TerminalSize) override {
+        throw std::logic_error("Unexpected terminal open");
+    }
+    hui::Task<Result<void>> CloseAsync() override { co_return Result<void>::Success(); }
+};
+
+UTest ssh_columns{"SSH workspace docks files and monitor around the terminal and suspends hidden polling", [] {
+    const auto connection = std::make_shared<MonitorConnection>();
+    hui::Application app([]() -> hui::View {
+        const auto settings = hui::UseState(ps::AppSettings{
+            .ui_font_family = "Test UI", .terminal_font_family = "Test Mono"});
+        const auto files = hui::UseState(true);
+        const auto sidebar = hui::UseState(true);
+        const auto drawer = hui::UseState(ui::SessionDrawer::None);
+        ps::WorkspaceTabs tabs;
+        tabs.AppendTab(ps::SessionKind::Ssh, "Test", false, ssh::HostConfig{});
+        auto& tab = tabs.tabs.front();
+        tab.sftp_open = files.Get();
+        tab.sftp = hui::UseService<DirectoryTree>();
+        tab.ssh_controller = hui::UseService<MonitorConnection>();
+        return ui::PanitermWindowTheme(settings, ui::SessionWorkspaceView(
+            tab, {}, tabs, {}, settings.Get(), sidebar, drawer,
+            {.on_toggle_sftp = [files] { files = !files.Get(); }}));
+    }, {
+        .show_debug_overlay = false,
+        .application_hooks = {[connection](hui::ApplicationContext& context) {
+            context.Provide(std::make_shared<DirectoryTree>());
+            context.Provide(std::make_shared<ui::SftpStoreRegistry>());
+            context.Provide(connection);
+        }},
+    });
+    ht::UiTest window(app, {.viewport = {1340.0F, 800.0F}, .resource_provider = std::make_shared<TestResources>()});
+    window.Pump();
+    window.Pump();
+    auto by_key = [&](std::string key) { return window.Find(ht::UiSelector::Key(key)); };
+    // 组合函数的 Scope 和内部布局可能共享键，两者边界相同。
+    auto bounds = [&](std::string key) { return by_key(key).All().at(0).bounds; };
+    auto toggle = [&](std::string key) {
+        const auto button = bounds(key);
+        window.TapAt({button.x + button.width / 2, button.y + button.height / 2},
+                     {.device_kind = hui::PointerDeviceKind::Mouse});
+    };
+    const auto left = bounds("session_files");
+    const auto center = bounds("terminal_stage");
+    const auto right = bounds("session_sidebar");
+    expect(left.width >= 230 && left.x + left.width <= center.x);
+    expect(center.width > 600 && center.x + center.width <= right.x);
+    expect(right.width >= 240 && bounds("session_metrics").x >= right.x);
+    expect(bounds("sftp_filter").width > 150 && bounds("sftp_path").width > 120);
+    expect(connection->requests == 1);
+    window.Pump(std::chrono::seconds(4));
+    window.Pump();
+    expect(connection->requests == 2);
+    toggle("toggle_overview");
+    window.Pump();
+    expect(!by_key("session_sidebar").Exists());
+    expect(bounds("terminal_stage").width > center.width);
+    window.Pump(std::chrono::seconds(4));
+    window.Pump();
+    expect(connection->requests == 2);
+    toggle("toggle_files");
+    window.Pump();
+    expect(!by_key("session_files").Exists());
+    expect(bounds("terminal_stage").width >= 1330);
+    toggle("toggle_overview");
+    window.Pump();
+    expect(connection->requests == 3);
+    window.SetWindowMetrics({.viewport = {520.0F, 560.0F}});
+    window.Pump();
+    expect(!by_key("session_sidebar").Exists());
+    expect(bounds("terminal_stage").width >= 510);
+    toggle("toggle_overview");
+    window.Pump(std::chrono::milliseconds(400));
+    expect(by_key("session_metrics").Exists());
+}};
+
+UTest sftp_sidebar_tree{"SFTP sidebar expands siblings in place and prunes hidden selections", [] {
+    const auto client = std::make_shared<DirectoryTree>();
+    const auto registry = std::make_shared<ui::SftpStoreRegistry>();
+    const auto store = registry->GetOrCreate(1);
+    hui::Application app([]() -> hui::View {
+        const auto settings = hui::UseState(ps::AppSettings{
+            .ui_style = ps::UiStyle::Fluent, .theme = ps::ThemePreference::Light,
+            .ui_font_family = "Test UI", .terminal_font_family = "Test Mono"});
+        return ui::PanitermWindowTheme(settings,
+            ui::SftpPanel(1, hui::UseService<DirectoryTree>(), "/", ui::SftpLayout::Sidebar));
+    }, {
+        .show_debug_overlay = false,
+        .application_hooks = {[registry, client](hui::ApplicationContext& context) {
+            context.Provide(registry);
+            context.Provide(client);
+        }},
+    });
+    ht::UiTest window(app, {.viewport = {292.0F, 600.0F}, .resource_provider = std::make_shared<TestResources>()});
+    auto pump = [&] {
+        window.Pump(std::chrono::milliseconds(40));
+        window.Pump();
+    };
+    auto find = [&](std::string key) { return window.Find(ht::UiSelector::Key(key)); };
+    auto tap = [&](std::string key) {
+        const auto rect = find(key).All().at(0).bounds;
+        window.TapAt({rect.x + rect.width / 2, rect.y + rect.height / 2},
+                     {.device_kind = hui::PointerDeviceKind::Mouse});
+        pump();
+    };
+    pump();
+    expect(client->requests.size() == 1 && !find("/docs/guide").Exists());
+    tap("/docs");
+    expect(client->requests.size() == 2 && client->requests.back() == "/docs");
+    expect(find("/docs/guide").Exists() && find("/etc").Exists());
+    const auto first = find("sftp:toggle:/docs").All().at(0).bounds;
+    const auto child = find("sftp:toggle:/docs/guide").All().at(0).bounds;
+    expect(child.x > first.x && child.y > first.y);
+    tap("sftp:toggle:/docs/guide");
+    tap("/etc");
+    expect(store->current_path == "/" && client->requests.size() == 4);
+    expect(find("/docs/guide/index.md").Exists() && find("/etc/app.conf").Exists());
+
+    auto matches = store->tree.Rows(store->entries, "INDEX");
+    expect(matches.entries.size() == 3 && matches.entries.front().full_path == "/docs");
+    expect(matches.selectable_paths.size() == 1 && matches.selectable_paths.front() == "/docs/guide/index.md");
+    ui::RemoveNestedTargets(matches.entries);
+    expect(matches.entries.size() == 1 && matches.entries.front().full_path == "/docs");
+    std::vector<ssh::SftpEntry> duplicates{
+        {"index.md", "/docs/index.md", ssh::SftpEntryKind::File},
+        {"index.md", "/docs/guide/index.md", ssh::SftpEntryKind::File}};
+    ui::DistinguishDownloadNames(duplicates);
+    expect(duplicates.back().name == "index (2).md" && duplicates.back().full_path == "/docs/guide/index.md");
+    tap("/docs/guide/index.md");
+    expect(store->selection.IsSelected("/docs/guide/index.md"));
+    tap("sftp:toggle:/docs");
+    expect(!find("/docs/guide").Exists() && find("/etc/app.conf").Exists());
+    expect(store->selection.selected.empty());
+    tap("sftp:collapse_all");
+    expect(!find("/etc/app.conf").Exists() && store->tree.branches.empty());
+    expect(client->requests.size() == 4);
+}};
 
 UTest sftp_folder{"SFTP selection survives a committed frame and a second click opens a folder", [] {
     const auto store = std::make_shared<ui::SftpBrowserStore>();

@@ -1,0 +1,63 @@
+diff --git a/platform/linux/linux_adapter.cpp b/platform/linux/linux_adapter.cpp
+--- a/platform/linux/linux_adapter.cpp
++++ b/platform/linux/linux_adapter.cpp
+@@ -1009,7 +1009,8 @@
+       transparent_window_display_ = GDK_DISPLAY(g_object_ref(gtk_widget_get_display(widget)));
+       transparent_window_style_ = gtk_css_provider_new();
+       gtk_css_provider_load_from_string(transparent_window_style_,
+-          "window.huxerui-transparent-window { background-color: transparent; background-image: none; }");
++          // Breeze paints a rectangular shadow on the undecorated GTK window itself.
++          "window.huxerui-transparent-window { background: transparent; box-shadow: none; border: none; }");
+       gtk_style_context_add_provider_for_display(transparent_window_display_,
+           GTK_STYLE_PROVIDER(transparent_window_style_), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+     }
+@@ -1416,8 +1417,10 @@
+     renderer_.Initialize();
+     const Size initial_size = ResolveInitialWindowSize(options);
+     CreateWindow(options, initial_size);
+-    if (options.transparent_background) {
+-      static_cast<LinuxRuntime&>(application).ApplyTransparentWindowStyle(GTK_WIDGET(window_));
++    auto& linux_runtime = static_cast<LinuxRuntime&>(application);
++    rounded_chrome_ = custom_chrome_ && linux_runtime.QueryWindowSupport().transparent_background;
++    if (options.transparent_background || rounded_chrome_) {
++      linux_runtime.ApplyTransparentWindowStyle(GTK_WIDGET(window_));
+     }
+     if (options.pointer_pass_through && !SetWindowPointerPassThrough(true)) {
+       throw std::runtime_error("HuxerUI could not enable GTK window pointer pass-through");
+@@ -2137,7 +2140,19 @@
+     auto& self = *static_cast<LinuxUiWindow*>(data);
+     ExecutionGuard guard(InternalAccess::WindowExecution(self));
+     self.UpdateRuntimeViewport({static_cast<float>(width), static_cast<float>(height)});
++    // Clip the entire scene, including caption buttons, popups and modal scrims.
++    const bool rounded = self.rounded_chrome_ && width > 0 && height > 0 &&
++                         !gtk_window_is_maximized(self.window_) && !gtk_window_is_fullscreen(self.window_) &&
++                         (!self.toplevel_ || !(gdk_toplevel_get_state(self.toplevel_) & GDK_TOPLEVEL_STATE_TILED));
++    if (rounded) {
++      graphene_rect_t bounds;
++      graphene_rect_init(&bounds, 0, 0, static_cast<float>(width), static_cast<float>(height));
++      GskRoundedRect clip;
++      gsk_rounded_rect_init_from_rect(&clip, &bounds, 10.0F);
++      gtk_snapshot_push_rounded_clip(snapshot, &clip);
++    }
+     self.DrawFrame(snapshot);
++    if (rounded) gtk_snapshot_pop(snapshot);
+   }
+ 
+   static void Allocate(int width, int height, gpointer data) {
+@@ -2262,6 +2277,8 @@
+         gtk_window_unminimize(self.window_);
+       }
+     }
++    // Tiling can change without changing the client allocation.
++    if (self.rounded_chrome_ && self.drawing_area_) gtk_widget_queue_draw(self.drawing_area_);
+     self.minimized_ = minimized;
+     if (minimized) self.pointer_inside_ = false;
+     if (self.IsInitialized()) {
+@@ -2867,6 +2884,7 @@
+   bool performing_minimize_ = false;
+   bool performing_close_ = false;
+   bool custom_chrome_ = false;
++  bool rounded_chrome_ = false;
+   bool borderless_ = false;
+   bool pointer_pass_through_ = false;
+   float custom_title_bar_height_ = 0.0F;
