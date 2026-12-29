@@ -118,7 +118,7 @@ View TerminalPaneTab(
             : View{},
     }
         .With(
-            pal.fluent ? Frame{.width = 112.0F, .height = 28.0F} : Frame{.height = 28.0F},
+            pal.fluent ? Frame{.width = 120.0F, .height = 28.0F} : Frame{.height = 28.0F},
             Padding(EdgeInsets{
                 .top = 0.0F,
                 .right = (can_close && on_close) ? 3.0F : 9.0F,
