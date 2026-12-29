@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -169,7 +170,26 @@ def check_payload(files, source) -> None:
             raise RuntimeError(f"Invalid or oversized package metadata in {source}: {name}")
 
 
-def validate_deb(path: Path, version: str) -> None:
+def check_repository_setup(path: Path, hashes: dict[str, str]) -> None:
+    """Only newly built packages must include the hook. Pages also indexes older releases."""
+    root = Path(__file__).resolve().parents[2]
+    if hashes.get("/opt/paniterm/paniterm.asc") != digest(root / "website/paniterm.asc"):
+        raise RuntimeError(f"Missing or incorrect repository key in {path}")
+    if path.suffix == ".deb":
+        control = run(["dpkg-deb", "--ctrl-tarfile", str(path)], stdout=subprocess.PIPE).stdout
+        with tarfile.open(fileobj=io.BytesIO(control)) as archive:
+            hook = archive.getmember("./postinst")
+            if not hook.isfile() or not hook.mode & 0o100:
+                raise RuntimeError(f"Invalid Debian postinst in {path}")
+            script = archive.extractfile(hook).read()
+    else:
+        script = run(["rpm", "-qp", "--nosignature", "--queryformat", "%{POSTIN}", str(path)],
+                     stdout=subprocess.PIPE).stdout
+    if script.rstrip() != (root / "platform/linux/package/postinstall.sh").read_bytes().rstrip():
+        raise RuntimeError(f"Incorrect repository setup script in {path}")
+
+
+def validate_deb(path: Path, version: str, *, require_repo=False) -> None:
     expected, _, _ = package_versions(version)
     fields = text(
         ["dpkg-deb", "--show", "--showformat=${Package}\\n${Version}\\n${Architecture}\\n${Maintainer}\\n${Homepage}\\n", str(path)]
@@ -212,11 +232,13 @@ def validate_deb(path: Path, version: str) -> None:
             process.kill()
         process.wait()
     check_payload(files, path)
+    if require_repo:
+        check_repository_setup(path, hashes)
     resolve_hashes(files, hashes)
     check_launchers(contents, hashes, path)
 
 
-def validate_rpm(path: Path, version: str) -> None:
+def validate_rpm(path: Path, version: str, *, require_repo=False) -> None:
     _, expected_version, expected_release = package_versions(version)
     fields = text(
         [
@@ -249,6 +271,8 @@ def validate_rpm(path: Path, version: str) -> None:
         if checksum:
             hashes[name] = checksum
     check_payload(files, path)
+    if require_repo:
+        check_repository_setup(path, hashes)
     resolve_hashes(files, hashes)
     with tempfile.TemporaryDirectory(prefix="paniterm-rpm-metadata-") as temporary:
         process = subprocess.Popen(["rpm2cpio", str(path)], stdout=subprocess.PIPE)

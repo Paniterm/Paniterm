@@ -23,3 +23,7 @@
 ## 4. 平台入口采用 `platform/<os>/main.cpp`
 - **决策**：遵循 `Lychee` 与 `HuxerUI` 官方推荐结构，各平台独立维护轻量入口（先尝试 `paniterm::cli::TryRunCli`，非 CLI 模式经 `SingleInstanceGuard` 后调用 `huxerui::RunApplication()`），`[build] sources = []` 全权交由 `huxerui.rules` 管理。
 - **依据**：单二进制兼顾桌面 GUI 与无头 AI CLI，并为后续扩展 Android 与 iOS 保留一致结构。
+
+## 5. Linux 原生包随附稳定源公钥
+- [安装脚本](../platform/linux/package/postinstall.sh) 复用 [一键安装脚本](../website/setup-repo.sh) 的源和公钥路径，保留既有配置。应用卸载后软件源仍可用于重装，`setup-repo.sh --uninstall` 单独移除配置与公钥文件。
+- 安装事务中不联网、不嵌套调用包管理器。APT 用 `signed-by` 限定公钥，RPM 通过 `gpgkey=file://` 在验签时导入。只有新构建的 DEB / RPM 必须包含脚本和公钥，Pages 仍会收录历史版本。

@@ -14,6 +14,7 @@ import tomllib
 from package_desktop import linux_runtime, linux_system_runtime, refresh_metadata, require_file, verify_tree
 
 
+REPOSITORY_FINGERPRINT = "2E4E712C9009C0C0F199B69C3254FE982ABF70AE"
 SEMVER = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
@@ -44,6 +45,20 @@ def collect_legal_files(root: Path) -> list[str]:
         for path in (root / "licenses").glob("*.txt")
         if path.is_file()
     )
+
+
+def stage_repository_key(root: Path, stage: Path) -> None:
+    key = require_file(root / "website/paniterm.asc")
+    with tempfile.TemporaryDirectory(prefix="paniterm-key-") as home:
+        listing = subprocess.check_output(
+            ["gpg", "--homedir", home, "--batch", "--with-colons", "--show-keys", str(key)], text=True,
+        )
+    records = [line.split(":") for line in listing.splitlines()]
+    primary_keys = [row[0] for row in records if row[0] in {"pub", "sec"}]
+    fingerprint = next((row[9] for row in records if row[0] == "fpr"), None)
+    if primary_keys != ["pub"] or fingerprint != REPOSITORY_FINGERPRINT:
+        raise RuntimeError("Unexpected Paniterm repository signing key")
+    shutil.copyfile(key, stage / "paniterm.asc")
 
 
 def prepare_stage(root: Path, stage: Path) -> None:
@@ -78,7 +93,8 @@ def prepare_stage(root: Path, stage: Path) -> None:
         for value in re.findall(r"\((?:RPATH|RUNPATH)\).*?\[([^]]*)\]", dynamic):
             if any(entry and not entry.startswith("$ORIGIN") for entry in value.split(":")):
                 raise RuntimeError(f"Non-relocatable runtime search path in {path}: {value}")
-    refresh_metadata(stage, legal_files)
+    stage_repository_key(root, stage)
+    refresh_metadata(stage, [*legal_files, "paniterm.asc"])
     verify_tree(stage)
 
 
@@ -215,7 +231,7 @@ def main() -> None:
             raise RuntimeError(f"mcpp did not report one native {kind} package: {artifacts}")
         packed = require_file(Path(artifacts[0]["path"]))
         shutil.copy2(packed, output)
-        validate(require_file(output), version)
+        validate(require_file(output), version, require_repo=True)
         print(output)
 
     appimage_output = dist / f"paniterm-{version}-linux-x86_64.AppImage"

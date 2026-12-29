@@ -29,6 +29,10 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 
 > Verifies and imports the Paniterm GPG signing key, configures APT (Debian/Ubuntu) or RPM (Fedora/RHEL/openSUSE), and installs `paniterm`. Pass `--repo-only` to configure only or `--uninstall` to remove the repo; portable Windows/macOS/Linux archives are linked on the [downloads page](https://paniterm.github.io/Paniterm/).
 
+**Direct installation** of a newly built `.deb` or `.rpm` also sets up the official stable repository and bundled public key for system updates. Existing Paniterm repository settings are preserved. RPM package managers may ask you to confirm the key on first use. AppImage and portable archives leave system repositories unchanged.
+
+Removing the app leaves the repository in place. To remove its configuration and key file, run `curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash -s -- --uninstall`.
+
 ## Stack
 
 - Build & dependencies (CI uses 2026.12.13.2): [mcpp](https://github.com/mcpp-community/mcpp) (modular C++23 build graph)

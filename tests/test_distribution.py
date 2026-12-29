@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -139,6 +140,88 @@ class DistributionBoundaries(unittest.TestCase):
                 self.assertNotIn(token, index)
             for asset in ("icon.svg", "favicon.ico", "icon-256.png"):
                 self.assertTrue((output / asset).is_file() and (output / asset).stat().st_size > 0, asset)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux package scripts")
+class NativeRepositorySetup(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        project = SCRIPT.parents[2]
+        self.key = (project / "website/paniterm.asc").read_bytes()
+        self.write("opt/paniterm/paniterm.asc", self.key)
+        script = (project / "platform/linux/package/postinstall.sh").read_text(encoding="utf-8")
+        # Redirect absolute paths only in the test copy, never via a privileged environment override.
+        for prefix in ("/etc/", "/opt/", "/usr/bin/zypper"):
+            script = script.replace(prefix, str(self.root) + prefix)
+        self.script = script
+
+    def write(self, relative, data):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def postinstall(self, *args):
+        return subprocess.run(["/bin/sh", "-s", "--", *args], input=self.script,
+                              text=True, check=True, capture_output=True)
+
+    def check_key(self, relative):
+        key = self.root / relative
+        self.assertEqual(key.read_bytes(), self.key)
+        self.assertEqual(key.stat().st_mode & 0o777, 0o644)
+        return key
+
+    def test_reject_wrong_or_additional_repository_keys(self):
+        primary = f"pub:::::::::\nfpr:::::::::{LINUX.REPOSITORY_FINGERPRINT}:\n"
+        for listing in (primary.replace(LINUX.REPOSITORY_FINGERPRINT, "A" * 40), primary * 2):
+            with self.subTest(listing=listing), patch.object(subprocess, "check_output", return_value=listing):
+                with self.assertRaisesRegex(RuntimeError, "Unexpected Paniterm repository signing key"):
+                    LINUX.stage_repository_key(SCRIPT.parents[2], self.root)
+                self.assertFalse((self.root / "paniterm.asc").exists())
+
+    def test_apt_configure_and_upgrade(self):
+        self.postinstall("abort-upgrade")
+        self.assertFalse((self.root / "etc").exists())
+        self.postinstall("configure")
+        key = self.check_key("etc/apt/keyrings/paniterm.asc")
+        repo = self.root / "etc/apt/sources.list.d/paniterm.list"
+        self.assertEqual(repo.read_text(), f"deb [arch=amd64 signed-by={key}] "
+                         "https://paniterm.github.io/Paniterm/apt stable main\n")
+        repo.write_text("# disabled\n")
+        self.postinstall("configure", "0.2.9-1")
+        self.assertEqual(repo.read_text(), "# disabled\n")
+
+    def test_rpm_dnf_and_zypper(self):
+        for directory, options in (
+            ("yum.repos.d", {"metadata_expire=300", "auto_import_local_keys=1"}),
+            ("zypp/repos.d", {"autorefresh=1"}),
+        ):
+            with self.subTest(directory=directory):
+                repo = self.root / "etc" / directory / "paniterm.repo"
+                repo.parent.mkdir(parents=True)
+                self.postinstall("1")
+                key = self.check_key("etc/pki/rpm-gpg/RPM-GPG-KEY-paniterm")
+                self.assertEqual(set(repo.read_text().splitlines()), {
+                    "[paniterm]", "name=Paniterm stable", "enabled=1", *options,
+                    "baseurl=https://paniterm.github.io/Paniterm/rpm/$basearch/",
+                    "gpgcheck=1", "repo_gpgcheck=1", f"gpgkey=file://{key}",
+                })
+                repo.write_text("enabled=0\n")
+                self.postinstall("2")
+                self.assertEqual(repo.read_text(), "enabled=0\n")
+                repo.unlink()
+
+    def test_existing_deb822_or_conflicting_key_does_not_enable_repo(self):
+        sources = self.write("etc/apt/sources.list.d/paniterm.sources", b"Enabled: no\n")
+        self.postinstall("configure")
+        self.assertFalse((self.root / "etc/apt/keyrings/paniterm.asc").exists())
+        sources.unlink()
+        key = self.write("etc/apt/keyrings/paniterm.asc", b"custom key")
+        self.assertIn("skipping repository setup", self.postinstall("configure").stderr)
+        self.assertEqual(key.read_bytes(), b"custom key")
+        self.assertFalse((self.root / "etc/apt/sources.list.d/paniterm.list").exists())
 
 
 class NativePackageBoundaries(unittest.TestCase):

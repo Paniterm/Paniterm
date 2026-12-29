@@ -13,6 +13,7 @@
 | [src/session/](src/session/) | 终端标签页状态、连接配置与非 UI 会话模型 |
 | [src/ui/app.cppm](src/ui/app.cppm) | HuxerUI 主窗口、`Terminal` 视图、主题、快捷键与资源接入 |
 | [platform/](platform/) | Linux / Windows / macOS（及后续移动端）平台进程入口与打包资产 |
+| [platform/linux/package/](platform/linux/package/) | Linux 图标及 DEB / RPM 安装后脚本，使用 [仓库公钥](website/paniterm.asc) 离线配置稳定源 |
 | [platform/windows/package/](platform/windows/package/) | Windows 独立安装界面、双语资源、WiX Bundle 与 MSI 模板 |
 | [resources/strings/](resources/strings/)、[resources/strings-zh/](resources/strings-zh/) | 默认英文与中文界面文案，由 `hrc` 编译为 `app.resources` 模块 |
 | [tests/](tests/) | `mcpplibs.mtest` 单元测试、`huxerui.testing` 无头界面交互与内存传输验证 |

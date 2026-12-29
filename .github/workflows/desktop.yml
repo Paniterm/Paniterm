@@ -115,7 +115,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y binutils dpkg-dev rpm rpm2cpio cpio
+          sudo apt-get install --no-install-recommends -y binutils dpkg-dev rpm rpm2cpio cpio gnupg
 
       - name: Package and verify deb, rpm and AppImage
         if: runner.os == 'Linux'

@@ -38,6 +38,8 @@ int main() {
     link_linux_xpkg_closure();
     mcpp::rerun_if_changed(".github/scripts/package_linux.py");
     mcpp::rerun_if_changed(".github/scripts/package_desktop.py");
+    mcpp::rerun_if_changed("platform/linux/package/postinstall.sh");
+    mcpp::rerun_if_changed("website/paniterm.asc");
     mcpp::rerun_if_env_changed("PANITERM_NATIVE_PACKAGE_VERSION");
 #if defined(__linux__)
     const std::string format = mcpp::pack_format();
@@ -73,6 +75,20 @@ int main() {
         if (const char* version = std::getenv("PANITERM_NATIVE_PACKAGE_VERSION")) package.version = version;
         auto plan = mcpp::dist::linux_package::plan_for(format, package);
         if (plan) {
+            // The plugin generates the nFPM description without maintainer scripts.
+            namespace pkg = mcpp::dist::linux_package;
+            const auto hook = std::string(mcpp::manifest_dir()) + "/platform/linux/package/postinstall.sh";
+            auto config = pkg::read_text_file(plan.config);
+            if (config.empty() || !pkg::is_file(hook)) {
+                std::cerr << "Missing nFPM configuration or Linux postinstall script\n";
+                return 1;
+            }
+            config += "\nscripts:\n  postinstall: " + pkg::yaml_string(hook) + "\n";
+            if (!pkg::write_if_different(plan.config, config)) {
+                std::cerr << "Cannot write " << plan.config << '\n';
+                return 1;
+            }
+            plan.inputs.push_back(hook);
             for (const auto& entry : std::filesystem::recursive_directory_iterator(mcpp::pack_stage_dir())) {
                 if (entry.is_regular_file() || entry.is_symlink()) plan.inputs.push_back(entry.path().string());
             }

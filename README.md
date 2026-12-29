@@ -29,6 +29,10 @@ curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash
 
 > 自动校验并导入 GPG 签名公钥、配置 APT（Debian/Ubuntu）或 RPM（Fedora/RHEL/openSUSE）系统源并安装 `paniterm`；仅配置源可加 `--repo-only`，移除可加 `--uninstall`。其他平台归档与无头 CLI 用法见 [下载页](https://paniterm.github.io/Paniterm/)。
 
+**直接安装**本项目新构建的 `.deb` 或 `.rpm` 也会配置官方稳定源和随包公钥，之后可随系统更新。已有的 Paniterm 源会保留。RPM 包管理器首次验签时可能提示确认公钥。AppImage 和便携归档不会修改系统源。
+
+卸载应用后会保留软件源。如需移除源配置和公钥文件，可执行 `curl -fsSL https://paniterm.github.io/Paniterm/setup-repo.sh | sudo bash -s -- --uninstall`。
+
 ## 技术栈
 
 - 构建与依赖管理（CI 使用 2026.12.13.2）：[mcpp](https://github.com/mcpp-community/mcpp)（纯 C++23 Modules 构建图）

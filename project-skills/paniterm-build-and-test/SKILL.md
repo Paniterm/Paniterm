@@ -29,6 +29,7 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 | SSH 传输 / 会话模型 | `mcpp build && mcpp test ssh && mcpp test workspace` |
 | UI 界面 / 文案 / 样式 | `mcpp build && mcpp test` 并核对 `hcg` / `Use` 守卫；交互改动需实窗启动 `mcpp run` 验证 |
 | 依赖 / `build.mcpp` / 平台入口 | `mcpp build && mcpp test` 及 `mcpp run --print-launch --message-format json` |
+| Linux 原生安装包 | `python3 -m unittest discover -s tests -p 'test_*.py'`，在 Linux x86_64 使用 GnuPG、dpkg-deb、rpm、rpm2cpio 和 cpio 执行 `python3 .github/scripts/package_linux.py --profile release-size` |
 | Windows 安装器 | `python -m unittest discover -s tests -p 'test_*.py'` 并按 [发布技能](../paniterm-release/SKILL.md) 在 Windows 独立打包验证 |
 
 - `tests/` 使用 `mcpplibs.mtest` 的 `UTest`，不写独立 `main()`。[界面交互测试](../../tests/test_theme.cpp) 使用 `huxerui.testing` 的 `UiTest`，由 `[dev-dependencies]` 开启 `testing`。两处 SDK 版本和补丁列表须同步，避免引入未打补丁的第二份 SDK。
