@@ -82,7 +82,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ~/.mcpp/registry/data/runtimedir/downloads/e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4
+          path: ~/.cache/paniterm-wix-curl
           key: paniterm-wix-curl-8.21.0_7-win64-mingw-${{ runner.os }}
 
       - name: Supply the pinned Windows curl archive for WiX
@@ -91,11 +91,19 @@ jobs:
           set -euo pipefail
           archive=curl-8.21.0_7-win64-mingw.zip
           sha256=e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4
-          cache="$HOME/.mcpp/registry/data/runtimedir/downloads/$sha256"
-          mkdir -p "$RUNNER_TEMP/wix-archives" "$cache"
+          cache_dir="$HOME/.cache/paniterm-wix-curl"
+          runtime_dir="$HOME/.mcpp/registry/data/runtimedir"
+          mkdir -p "$cache_dir" "$RUNNER_TEMP/wix-archives"
           cd "$RUNNER_TEMP/wix-archives"
-          if [ -f "$cache/$archive" ] && echo "$sha256  $cache/$archive" | sha256sum -c - > /dev/null 2>&1; then
-            cp "$cache/$archive" "$archive"
+          found=""
+          for candidate in "$cache_dir/$archive" "$runtime_dir/$archive" "$runtime_dir/downloads/$sha256/$archive"; do
+            if [ -f "$candidate" ] && echo "$sha256  $candidate" | sha256sum -c - > /dev/null 2>&1; then
+              found="$candidate"
+              break
+            fi
+          done
+          if [ -n "$found" ]; then
+            cp "$found" "$archive"
           else
             urls=(
               "https://curl.se/windows/dl-8.21.0_7/$archive"
@@ -118,8 +126,8 @@ jobs:
               echo "failed to download $archive" >&2
               exit 1
             fi
-            cp "$archive" "$cache/$archive"
           fi
+          cp "$archive" "$cache_dir/$archive"
           echo "MCPP_ARCHIVES=$(cygpath -w "$PWD")" >> "$GITHUB_ENV"
 
       - name: Select toolchain
