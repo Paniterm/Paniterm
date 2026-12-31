@@ -75,16 +75,51 @@ jobs:
 
       # WiX 5.0.2-1 pins curl 8.21.0_7, which curl.se removed. Use the fallback
       # and SHA-256 from openxlings/xim-pkgindex@5f15f96b until the bundled index catches up.
+      # archive.org rate-limits shared runner IPs with HTTP 429, so the verified
+      # archive is cached apart from the build cache: release runs still build
+      # from scratch, and CI seeds this entry from the setup-mcpp cache.
+      - name: Restore pinned Windows curl archive
+        if: runner.os == 'Windows'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.mcpp/registry/data/runtimedir/downloads/e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4
+          key: paniterm-wix-curl-8.21.0_7-win64-mingw-${{ runner.os }}
+
       - name: Supply the pinned Windows curl archive for WiX
         if: runner.os == 'Windows'
         run: |
           set -euo pipefail
           archive=curl-8.21.0_7-win64-mingw.zip
-          mkdir -p "$RUNNER_TEMP/wix-archives"
+          sha256=e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4
+          cache="$HOME/.mcpp/registry/data/runtimedir/downloads/$sha256"
+          mkdir -p "$RUNNER_TEMP/wix-archives" "$cache"
           cd "$RUNNER_TEMP/wix-archives"
-          curl -fsSL --retry 3 --max-time 90 -o "$archive" \
-            "https://web.archive.org/web/20260823203042id_/https://curl.se/windows/dl-8.21.0_7/$archive"
-          echo "e469dcdb219d0eca9236b01c7e4bb34fe04af3d4036d350829178dc60f241ae4  $archive" | sha256sum -c -
+          if [ -f "$cache/$archive" ] && echo "$sha256  $cache/$archive" | sha256sum -c - > /dev/null 2>&1; then
+            cp "$cache/$archive" "$archive"
+          else
+            urls=(
+              "https://curl.se/windows/dl-8.21.0_7/$archive"
+              "https://web.archive.org/web/20260823203042id_/https://curl.se/windows/dl-8.21.0_7/$archive"
+            )
+            downloaded=0
+            for attempt in 1 2 3 4 5; do
+              for url in "${urls[@]}"; do
+                if curl -fsSL --connect-timeout 20 --max-time 120 -o "$archive.part" "$url" &&
+                   echo "$sha256  $archive.part" | sha256sum -c - > /dev/null 2>&1; then
+                  mv "$archive.part" "$archive"
+                  downloaded=1
+                  break 2
+                fi
+                rm -f "$archive.part"
+              done
+              sleep $((attempt * 15))
+            done
+            if [ "$downloaded" != 1 ]; then
+              echo "failed to download $archive" >&2
+              exit 1
+            fi
+            cp "$archive" "$cache/$archive"
+          fi
           echo "MCPP_ARCHIVES=$(cygpath -w "$PWD")" >> "$GITHUB_ENV"
 
       - name: Select toolchain
