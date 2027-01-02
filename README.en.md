@@ -42,7 +42,7 @@ Removing the app leaves the repository in place. To remove its configuration and
 ## Stack
 
 - Build & dependencies (CI uses 2026.12.13.2): [mcpp](https://github.com/mcpp-community/mcpp) (modular C++23 build graph)
-- The UI uses the built-in Huxer Design theme from `huxerui.huxerui` (`0.9.7`). It can follow the system theme or stay in light or dark mode. A [segmented button patch](patches/huxerui-segment-motion.patch) lets the indicator move from its current position toward the latest selection when you switch quickly.
+- The UI uses the built-in Huxer Design theme from `huxerui.huxerui` (`0.10.0`). It can follow the system theme or stay in light or dark mode. A [segmented button patch](patches/huxerui-segment-motion.patch) lets the indicator move from its current position toward the latest selection when you switch quickly.
 - A [text cursor patch](patches/huxerui-text-cursor.patch) shows the I-beam pointer when hovering over editable text fields.
 - Linux builds include a [GTK compatibility patch](patches/huxerui-gtk-transform.patch) for SVG icons and scrolling content with the Cairo renderer. On composited desktops, the [window corner patch](patches/huxerui-gtk-corners.patch) rounds the main window and removes the rectangular shadow left by Breeze.
 - The terminal and device I/O use `huxerui.terminal` (`0.1.1`) and `huxerui.deviceio` (`0.1.0`). [mcpp.lock](mcpp.lock) pins both Git commits.

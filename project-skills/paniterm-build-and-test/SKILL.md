@@ -12,7 +12,7 @@ description: 修改 Paniterm 构建配置、mcpp 依赖、模块图、平台入�
 - 保持 `[build] sources = []`，在 `[package.metadata.huxerui]` 声明 `resources = "resources"`，由 `huxerui::rules::configure()` 接管源码扫描、`hcg` 转换与 `hrc` 资源编译。
 - 不将原始 `src/` 与 `.huxerui/generated/` 重复加入编译；不手改 `target/`、`.mcpp/`、`.huxerui/` 或 `mcpp.lock`。
 - Linux 下 [mcpp.toml](../../mcpp.toml) 的 `xim:glib` / `xim:fontconfig` workspace 声明与 [build.mcpp](../../build.mcpp) 的 `link_linux_xpkg_closure()` 必须同步维护，确保链接库与运行时 rpath 一致。
-- `huxerui.terminal` 与 `huxerui.deviceio` 的 Git 提交均依赖 `huxerui.huxerui = "0.9.7"`。升级时按需用 `mcpp update <包名>` 刷新对应提交，再构建并检查锁文件。
+- `huxerui.terminal` 与 `huxerui.deviceio` 的 Git 提交均依赖 `huxerui.huxerui = "0.9.7"`。根包通过 `override = true` 统一使用 HuxerUI 的 Git 标签 `v0.10.0`。升级时按需用 `mcpp update <包名>` 刷新对应提交，再构建并检查锁文件。mcpp 按行号应用补丁，`git apply --check` 通过后仍须核对各段起始行。
 - [huxerui-resources.patch](../../patches/huxerui-resources.patch) 在补丁变体下为 SDK 根目录提供备用查找路径。保留补丁时需用 `override = true` 让整张依赖图使用同一个 SDK 变体。
 - `mcpp.plugins` 使用 `override = true` 统一应用和 SDK 构建规则的插件版本，避免在同一构建程序中重复声明 `mcpp.dist.*` 模块。
 - [huxerui-gtk-transform.patch](../../patches/huxerui-gtk-transform.patch) 在 Linux 保留二维变换并用局部坐标绘制 Cairo 节点。升级 SDK 后用 `GSK_RENDERER=cairo` 检查首页、下拉菜单打开和关闭时的 SVG 图标及滚动内容。

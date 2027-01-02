@@ -3,7 +3,7 @@
 ## 技术栈与依赖
 
 - 构建与包管理：`mcpp`（C++23 Modules），构建插件为 `mcpp.plugins`（`0.31.0`），构建程序为 [build.mcpp](../build.mcpp)，包清单为 [mcpp.toml](../mcpp.toml)。
-- UI、终端与设备通信使用 `huxerui.huxerui`（`0.9.7`）、`huxerui.terminal`（`0.1.1`）和 `huxerui.deviceio`（`0.1.0`）。后两者的 Git 提交由 [mcpp.lock](../mcpp.lock) 锁定，运行时通过 `huxerui::terminal::Install` 与 `huxerui::deviceio::Install` 注册。
+- UI、终端与设备通信使用 `huxerui.huxerui`（Git 标签 `v0.10.0`）、`huxerui.terminal`（`0.1.1`）和 `huxerui.deviceio`（`0.1.0`）。后两者的 Git 提交由 [mcpp.lock](../mcpp.lock) 锁定，运行时通过 `huxerui::terminal::Install` 与 `huxerui::deviceio::Install` 注册。
 - 网络与 SSH 协议：`compat.libssh2`（`1.11.1`，图内静态构建，关闭默认 `zlib` 特性以避免与 Linux GTK4 运行时 `libz.so.1` 符号重叠，后端 `compat.mbedtls`）与 `chriskohlhoff.asio`（`1.38.2`）。
 - 跨平台系统与数据工具使用 `mcpplibs.os`（`0.4.24`）和 `nlohmann.json`（`3.12.0`）。单元测试使用 `mcpplibs.mtest`（`0.11.7`）。[界面交互测试](../tests/test_theme.cpp) 通过仅在开发依赖中启用的 `huxerui.testing` 驱动真实控件，SFTP 使用内存目录。
 

@@ -1,7 +1,7 @@
 diff --git a/platform/linux/linux_renderer.cpp b/platform/linux/linux_renderer.cpp
 --- a/platform/linux/linux_renderer.cpp
 +++ b/platform/linux/linux_renderer.cpp
-@@ -2717,6 +2717,19 @@
+@@ -2723,6 +2723,19 @@
  void ApplySnapshotTransform(GtkSnapshot* snapshot, const Transform2D& transform) {
    if (transform.IsIdentity()) {
      return;
@@ -21,7 +21,7 @@ diff --git a/platform/linux/linux_renderer.cpp b/platform/linux/linux_renderer.c
 +
    graphene_matrix_t matrix;
    graphene_matrix_init_from_2d(
-@@ -3128,3 +3141,8 @@
+@@ -3326,3 +3339,8 @@
      const graphene_rect_t cairo_bounds = GrapheneRect(batch.bounds);
 -    cairo_t* context = gtk_snapshot_append_cairo(snapshot_, &cairo_bounds);
 +    // GTK 4.16 的 gtk_snapshot_append_cairo 会把平移量也缩放，导致图标落在裁剪区外。

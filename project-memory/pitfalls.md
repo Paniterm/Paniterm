@@ -7,14 +7,14 @@
 - **处理**：在 [mcpp.toml](../mcpp.toml) 的 Linux workspace 显式声明 `xim:glib` 与 `xim:fontconfig`，并在 [build.mcpp](../build.mcpp) 通过 `link_linux_xpkg_closure()` 追加 `-L` 与 `-Wl,-rpath`。
 
 ## 2. `huxerui.huxerui` 补丁变体冲突与 macOS `mcpp test`
-- `mcpplibs.openkal` 0.27.5 要求 mcpp ≥ 2026.12.13.1。桌面 CI 和发布构建统一使用 2026.12.13.2。
+- `mcpplibs.openkal` 0.27.12 要求 mcpp ≥ 2026.12.13.1。桌面 CI 和发布构建统一使用 2026.12.13.2。
 - Windows 打包依赖 WiX 5.0.2-1，其固定的 curl 8.21.0_7 已从 curl.se 下架。旧版 xim 索引缺少备用地址时，按 [桌面构建](../.github/workflows/desktop.yml) 校验归档并通过 `MCPP_ARCHIVES` 提供。
-- HuxerUI 0.9.7 从 `[package.metadata.huxerui]` 读取 `resources`，已自行限制资源目录监听范围。应用和打包分支均调用无参 `huxerui::rules::configure()`。
-- HuxerUI 0.9.7 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
-- HuxerUI 0.9.7 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
-- HuxerUI 0.9.7 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。[GTK 4.16 的 Cairo 快照](https://github.com/GNOME/gtk/blob/4.16.13/gtk/gtksnapshot.c#L2320-L2344) 还会缩放平移量，导致首页 SVG 图标移出裁剪区域。补丁让 Cairo 在节点的局部坐标系中绘制，再由 GSK 应用变换。
+- HuxerUI 0.10.0 从 `[package.metadata.huxerui]` 读取 `resources`，已自行限制资源目录监听范围。应用和打包分支均调用无参 `huxerui::rules::configure()`。
+- HuxerUI 0.10.0 的 `SegmentedButton` 在 `OnFrame` 中推进旧动画，随后才在 `PrepareGeometry` 中设置新目标。快速换向时会沿旧方向多走一帧。[分段换向补丁](../patches/huxerui-segment-motion.patch) 在布局结束、动画采样前同步新目标，保留 SDK 对减少动效设置的处理。SDK 还会将选中项设为半粗体，项目统一同组标签的字重以稳定按最长标签测算的宽度。[主题测试](../tests/test_theme.cpp) 逐帧检查原生控件的绘制矩形。
+- HuxerUI 0.10.0 的 `TextField` 默认没有声明鼠标指针。显式添加 `PointerCursor` 在控件禁用时仍然生效，因此[文本指针补丁](../patches/huxerui-text-cursor.patch) 在命中测试后检查输入框的实际启用状态，并优先保留控件显式指定的指针。`SpinBox` 内部的文本区也复用这一逻辑。
+- HuxerUI 0.10.0 的 Linux 渲染器通过 `gtk_snapshot_transform_matrix` 提交 SVG 缩放和滚动偏移。[GTK 4.16](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gsktransform.c#L520-L523) 把通用矩阵归为未知类型，[Cairo 绘制路径](https://github.com/GNOME/gtk/blob/4.16.13/gsk/gskrendernodeimpl.c#L3599-L3613) 会将其填成粉色。[GTK 变换补丁](../patches/huxerui-gtk-transform.patch) 对无旋转、无倾斜的变换依次调用平移和缩放接口，其他矩阵沿用 SDK 实现。[GTK 4.16 的 Cairo 快照](https://github.com/GNOME/gtk/blob/4.16.13/gtk/gtksnapshot.c#L2320-L2344) 还会缩放平移量，导致首页 SVG 图标移出裁剪区域。补丁让 Cairo 在节点的局部坐标系中绘制，再由 GSK 应用变换。
 - [mcpp.toml](../mcpp.toml) 用 `override = true` 统一根包、`Lib-Terminal` 和 `Lib-DeviceIO` 的 SDK 补丁变体。变体名称带哈希后缀，`mcpp::dep_dir("huxerui")` 可能为空，[资源构建补丁](../patches/huxerui-resources.patch) 此时通过 SDK 自带的 `buildtools/mcpp/huxerui-build-rules` 定位 SDK 根目录。
-- `huxerui.rules` 0.9.7 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，资源部署在 `bin/HuxerUI/`。Windows 和 Linux 使用 `bin/paniterm.resources/`。[界面测试](../tests/test_theme.cpp) 根据平台从测试程序旁加载资源。
+- `huxerui.rules` 0.10.0 在 macOS 上根据 `app.has_tests` 跳过测试构建中的应用打包，资源部署在 `bin/HuxerUI/`。Windows 和 Linux 使用 `bin/paniterm.resources/`。[界面测试](../tests/test_theme.cpp) 根据平台从测试程序旁加载资源。
 - SDK 构建规则依赖 `mcpp.plugins 0.26.1`。根包将其统一覆盖为 `0.31.0`，否则构建程序会同时加载两版 `mcpp.dist.appimage`。
 - Windows 上用临时 `USERPROFILE` 隔离启动时，需在临时目录内创建 `AppData\Local`。SDK 通过 `SHGetKnownFolderPath` 查询该目录，仅设置 `LOCALAPPDATA` 会导致启动时报 `could not resolve Local App Data`。
 - Windows 旧版安装包和 HuxerUI 模板生成的 Burn 升级标识不同。[Bundle.wxs.in](../platform/windows/package/Bundle.wxs.in) 沿用 v0.2.7 的 `UpgradeCode`，MSI 仍由应用 ID 加 `.msi` 派生。更新模板时用 [分发测试](../tests/test_distribution.py) 核对两者。
@@ -58,7 +58,7 @@
 - HuxerUI 0.9.5 的 `Select` 按选项根节点读取语义标签。只有内部的 `Text` 带有文案时，图文行在首次测量就可能抛出 `Select item requires a non-empty semantic label on its root View`，例如进入设置页时显示的字体下拉框
 - [DropdownSelect](../src/ui/ui_kit.cppm) 同时在纯文字和图文选项的根节点设置 `Semantics{.label = option.label}`，并保留控件自身的 `Label`。修改选项模板后同时验证自动字体和已选字体
 
-- HuxerUI 0.9.7 的 `Select` 将触发框宽度作为弹层最小宽度，图文行内的 `Grow` 会让行测出整个窗口的可用宽度。保留图标的布局优先级，让文字按内容测宽，超长时单行省略。
+- HuxerUI 0.10.0 的 `Select` 将触发框宽度作为弹层最小宽度，图文行内的 `Grow` 会让行测出整个窗口的可用宽度。保留图标的布局优先级，让文字按内容测宽，超长时单行省略。
 
 ## 12. 页面过渡与共享元素的适用范围
 

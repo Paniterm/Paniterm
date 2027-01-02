@@ -10,6 +10,11 @@ version = "main"
 source  = "git+https://github.com/HuxerUI/Lib-DeviceIO.git#branch=main@5c201fda0cb54f69490fda2df93bd600a3e6fcd6"
 hash    = "fnv1a:3e3649d507ceefce"
 
+[package."huxerui.huxerui"]
+version = "v0.10.0"
+source  = "git+https://github.com/HuxerUI/HuxerUI.git#tag=v0.10.0"
+hash    = "fnv1a:a4bc3d59c9842544"
+
 [package."huxerui.terminal"]
 version = "main"
 source  = "git+https://github.com/HuxerUI/Lib-Terminal.git#branch=main@ce8da934c1edbba87417d36753ce3296b03f1f17"
@@ -39,15 +44,6 @@ version = "2.10.0"
 source  = "index+compat@2.10.0"
 hash    = "fnv1a:2a70a2bc726f8aed"
 
-[package."huxerui.huxerui+p57f88f9fd78b"]
-namespace = "huxerui"
-version = "0.9.7"
-source  = "index+huxerui@0.9.7"
-hash    = "fnv1a:6e422ac41d66961e"
-override = true
-variant = "57f88f9fd78b38dfa5ec60f36b7d89bc17bd73a1b2e5374d52893aa6f98d834b"
-patches = ["patches/huxerui-resources.patch#sha256:70b8ac899100c1b5ec671b1fbb0a6f9afa031a158b34f2dfd36ec8c2bb372a8e", "patches/huxerui-gtk-transform.patch#sha256:3c5c5baffea4f7947dc09e33e4579a743144a5b9ffd62d1d973b87daac8e56f9", "patches/huxerui-gtk-corners.patch#sha256:c5559b255cae3dfa767d42b7cdde2d2419f3ac5a8e81c31d93df7c975944e39b", "patches/huxerui-segment-motion.patch#sha256:b2fe6378153087fe5bc255d6c0a1230ab8444f95844df866564d706fb1aa0a27", "patches/huxerui-text-cursor.patch#sha256:d2cef11fcaa4d8b445ba4f70fdb6fd0ed138dfcdc0ef2d56c4d48d4eeb078784"]
-
 [package."marzer.tomlplusplus"]
 namespace = "marzer"
 version = "3.4.0"
@@ -62,15 +58,15 @@ hash    = "fnv1a:3d0bb23644a937cd"
 
 [package."openkal"]
 namespace = "mcpplibs"
-version = "0.27.6"
-source  = "index+mcpplibs@0.27.6"
-hash    = "fnv1a:575876076d38fda0"
+version = "0.27.12"
+source  = "index+mcpplibs@0.27.12"
+hash    = "fnv1a:a4662a9e97eb81f5"
 
 [package."openkal-linux"]
 namespace = "mcpplibs"
-version = "0.28.13"
-source  = "index+mcpplibs@0.28.13"
-hash    = "fnv1a:520e1931405ad5ca"
+version = "0.28.20"
+source  = "index+mcpplibs@0.28.20"
+hash    = "fnv1a:52040631405260fc"
 
 [package."mcpplibs.os"]
 namespace = "mcpplibs"
@@ -78,12 +74,12 @@ version = "0.4.24"
 source  = "index+mcpplibs@0.4.24"
 hash    = "fnv1a:3a8ef5502048005b"
 
-[package."mcpplibs.os+ba03ed13b3346"]
+[package."mcpplibs.os+b3ea351b648f6"]
 namespace = "mcpplibs"
 version = "0.4.14"
 source  = "index+mcpplibs@0.4.14"
 hash    = "fnv1a:3a846350203eb3c0"
-programs = ["build:huxerui.huxerui@0.9.7", "build:paniterm@0.2.9"]
+programs = ["build:huxerui.huxerui@git", "build:paniterm@0.2.10"]
 
 [package."nlohmann.json"]
 namespace = "nlohmann"

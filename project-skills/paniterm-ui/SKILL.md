@@ -8,7 +8,7 @@ description: 修改或评审 Paniterm 的 HuxerUI 界面、标签页、终端视
 修改 UI 或任务作用域前，先读取与 `mcpp.lock` 所锁版本匹配的官方 `huxerui-app-development` 技能，再按需查阅其参考文档：
 
 ```bash
-find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKILL.md'
+find "${MCPP_HOME:-$HOME/.mcpp}/cache/src/huxerui.huxerui" -path '*/skills/huxerui-app-development/SKILL.md'
 ```
 
 重点参考 `cpp-modules-and-mcpp.md`、`fundamentals.md`（`Lifecycle and tasks`）与 `dsl-style.md`。

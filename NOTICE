@@ -20,9 +20,9 @@ respective licenses are preserved verbatim under licenses/:
 - utf8proc (MIT + Unicode-3.0): licenses/utf8proc.txt
 - nlohmann/json (MIT License): licenses/nlohmann-json.txt
 
-Note on HuxerUI 0.9.7:
+Note on HuxerUI 0.10.0:
 Paniterm's Windows setup adapts the HuxerUI Windows installer template.
-The selected HuxerUI 0.9.7 distribution's LICENSE contains the MIT License and
+The selected HuxerUI 0.10.0 distribution's LICENSE contains the MIT License and
 the Unicode License V3 notice (for Unicode character data). While its package
 manifest labels HuxerUI as Apache-2.0, we preserve the actual LICENSE text
 verbatim in licenses/HuxerUI.txt.

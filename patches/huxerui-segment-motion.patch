@@ -11,9 +11,10 @@ diff --git a/src/components/segmented_button.cpp b/src/components/segmented_butt
      if (!style_.track_background.has_value() || selected_index_ >= node.ChildCount()) {
        return PaintInvalidation::None;
      }
-@@ -117,6 +122,10 @@
+@@ -117,7 +122,11 @@
 -  FrameResult OnFrame(ViewNode&, const FrameInfo& frame) override {
 +  FrameResult OnFrame(ViewNode& node, const FrameInfo& frame) override {
+     if (frame.reduced_motion) animate_glider_ = false;
      if (!style_.track_background.has_value() || !glider_initialized_) {
        return {};
      }
@@ -23,7 +24,7 @@ diff --git a/src/components/segmented_button.cpp b/src/components/segmented_butt
 +    }
      const float prev_x = glider_x_.Value();
      const float prev_w = glider_width_.Value();
-@@ -128,6 +137,5 @@
+@@ -129,6 +138,5 @@
 -    // PrepareGeometry sets the new target after OnFrame, so the first sample needs another frame.
      return {
 -        .needs_frame = (animate_glider_ && style_.selection_animation.has_value()) || rx.needs_frame || rw.needs_frame,

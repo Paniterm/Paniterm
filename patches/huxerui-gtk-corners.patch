@@ -1,7 +1,7 @@
 diff --git a/platform/linux/linux_adapter.cpp b/platform/linux/linux_adapter.cpp
 --- a/platform/linux/linux_adapter.cpp
 +++ b/platform/linux/linux_adapter.cpp
-@@ -1009,7 +1009,8 @@
+@@ -1028,7 +1028,8 @@
        transparent_window_display_ = GDK_DISPLAY(g_object_ref(gtk_widget_get_display(widget)));
        transparent_window_style_ = gtk_css_provider_new();
        gtk_css_provider_load_from_string(transparent_window_style_,
@@ -11,7 +11,7 @@ diff --git a/platform/linux/linux_adapter.cpp b/platform/linux/linux_adapter.cpp
        gtk_style_context_add_provider_for_display(transparent_window_display_,
            GTK_STYLE_PROVIDER(transparent_window_style_), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
      }
-@@ -1416,8 +1417,10 @@
+@@ -1421,8 +1422,10 @@
      renderer_.Initialize();
      const Size initial_size = ResolveInitialWindowSize(options);
      CreateWindow(options, initial_size);
@@ -24,7 +24,7 @@ diff --git a/platform/linux/linux_adapter.cpp b/platform/linux/linux_adapter.cpp
      }
      if (options.pointer_pass_through && !SetWindowPointerPassThrough(true)) {
        throw std::runtime_error("HuxerUI could not enable GTK window pointer pass-through");
-@@ -2137,7 +2140,19 @@
+@@ -2158,7 +2161,19 @@
      auto& self = *static_cast<LinuxUiWindow*>(data);
      ExecutionGuard guard(InternalAccess::WindowExecution(self));
      self.UpdateRuntimeViewport({static_cast<float>(width), static_cast<float>(height)});
@@ -44,16 +44,16 @@ diff --git a/platform/linux/linux_adapter.cpp b/platform/linux/linux_adapter.cpp
    }
  
    static void Allocate(int width, int height, gpointer data) {
-@@ -2262,6 +2277,8 @@
+@@ -2293,6 +2308,8 @@
          gtk_window_unminimize(self.window_);
        }
      }
 +    // Tiling can change without changing the client allocation.
 +    if (self.rounded_chrome_ && self.drawing_area_) gtk_widget_queue_draw(self.drawing_area_);
-     self.minimized_ = minimized;
-     if (minimized) self.pointer_inside_ = false;
-     if (self.IsInitialized()) {
-@@ -2867,6 +2884,7 @@
+     const bool was_minimized = std::exchange(self.minimized_, minimized);
+     if (minimized) {
+       self.pointer_inside_ = false;
+@@ -2904,6 +2921,7 @@
    bool performing_minimize_ = false;
    bool performing_close_ = false;
    bool custom_chrome_ = false;
